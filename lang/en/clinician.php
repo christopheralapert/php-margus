@@ -1,0 +1,27 @@
+<?php
+
+return [
+    'nav' => 'Clinician leaflet',
+    'title' => 'Create a clinician leaflet',
+    'disclaimer' => 'AI-generated DRAFT: review the text before giving it to a patient. Do not include real patient identifiers in the notes.',
+    'fast' => 'Common procedures',
+    'choose_option' => 'Choose a procedure',
+    'add' => 'Add',
+    'remove' => 'Remove',
+    'other' => 'Other active procedures',
+    'choose' => 'Select up to five procedures.',
+    'note' => 'What was done (optional)',
+    'notes' => 'Additional notes about what was done (optional)',
+    'first_name' => 'Patient first name (optional)',
+    'date' => 'Procedure date (optional)',
+    'preview' => 'Preview leaflet',
+    'download' => 'Download A5 PDF',
+    'download_trifold' => 'Download trifold PDF',
+    'edit' => 'Start again',
+    'unavailable' => 'The leaflet could not be generated. Please try again.',
+    'expired' => 'The leaflet session has expired. Please start again.',
+    'session_unavailable' => 'This feature requires a server-side session. Contact your administrator.',
+    'consent_help' => 'Use personal details only with the patient’s consent. Leave them blank if consent is not given.',
+    'consent' => 'I confirm the patient has consented to use of their first name and procedure date for this leaflet.',
+    'errors' => 'Please check the fields below.',
+];
