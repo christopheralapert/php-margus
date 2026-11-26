@@ -5,6 +5,7 @@ use App\Http\Controllers\Admin\CategoryController;
 use App\Http\Controllers\Admin\PreviewController;
 use App\Http\Controllers\Admin\ProcedureController;
 use App\Http\Controllers\ChatController;
+use App\Http\Controllers\Clinician\ClinicianController;
 use App\Http\Controllers\OnlineLeafletController;
 use App\Http\Controllers\PrivacyController;
 use App\Http\Controllers\ProfileController;
@@ -67,6 +68,14 @@ Route::prefix('{locale}')
         });
 
         require __DIR__.'/auth.php';
+
+        Route::prefix('clinician')->name('clinician.')
+            ->middleware(['auth', 'verified', 'can:admin'])
+            ->group(function () {
+                Route::get('/', [ClinicianController::class, 'create'])->name('create');
+                Route::post('/preview', [ClinicianController::class, 'preview'])->name('preview');
+                Route::post('/pdf', [ClinicianController::class, 'pdf'])->name('pdf');
+            });
 
         // Admin catalogue (T4.1).
         Route::prefix('admin')->name('admin.')

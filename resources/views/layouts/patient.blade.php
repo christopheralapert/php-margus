@@ -18,6 +18,9 @@
             </a>
             <div class="flex flex-wrap items-center justify-end gap-x-4">
                 @auth
+                    @if (config('clinician.enabled') && auth()->user()->can('admin'))
+                        <a href="{{ route('clinician.create') }}" class="inline-flex min-h-11 items-center rounded text-sm font-semibold text-brand-primary underline">{{ __('clinician.nav') }}</a>
+                    @endif
                     <a href="{{ route('account.leaflets') }}" class="inline-flex min-h-11 items-center rounded text-sm font-semibold text-brand-primary underline underline-offset-4 focus-visible:ring-2 focus-visible:ring-brand-primary">{{ __('account.title') }}</a>
                 @endauth
                 <x-lang-switcher class="shrink-0 gap-1 [&_a]:inline-flex [&_a]:min-h-11 [&_a]:items-center [&_a]:px-3" />

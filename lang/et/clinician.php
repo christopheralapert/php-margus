@@ -1,0 +1,27 @@
+<?php
+
+return [
+    'nav' => 'Kliiniku voldik',
+    'title' => 'Koosta kliiniku voldik',
+    'disclaimer' => 'Tehisaru loodud MUSTAND: enne patsiendile andmist vaata tekst üle. Ära lisa märkmetesse patsiendi tegelikke isikuandmeid.',
+    'fast' => 'Levinud protseduurid',
+    'choose_option' => 'Vali protseduur',
+    'add' => 'Lisa',
+    'remove' => 'Eemalda',
+    'other' => 'Muud aktiivsed protseduurid',
+    'choose' => 'Vali kuni viis protseduuri.',
+    'note' => 'Mida tehti (valikuline)',
+    'notes' => 'Täiendavad märkmed tehtu kohta (valikuline)',
+    'first_name' => 'Patsiendi eesnimi (valikuline)',
+    'date' => 'Protseduuri kuupäev (valikuline)',
+    'preview' => 'Vaata voldiku eelvaadet',
+    'download' => 'Laadi alla A5 PDF',
+    'download_trifold' => 'Laadi alla kolmikvoldiku PDF',
+    'edit' => 'Alusta uuesti',
+    'unavailable' => 'Voldikut ei õnnestunud koostada. Palun proovi uuesti.',
+    'expired' => 'Voldiku seanss on aegunud. Palun alusta uuesti.',
+    'session_unavailable' => 'See funktsioon vajab serveripoolset seanssi. Võta ühendust administraatoriga.',
+    'consent_help' => 'Kasuta isikuandmeid ainult patsiendi nõusolekul. Nõusoleku puudumisel jäta need väljad tühjaks.',
+    'consent' => 'Kinnitan, et patsient on nõustunud oma eesnime ja protseduuri kuupäeva kasutamisega selles voldikus.',
+    'errors' => 'Palun kontrolli allolevaid välju.',
+];

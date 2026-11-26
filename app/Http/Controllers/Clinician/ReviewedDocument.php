@@ -1,0 +1,60 @@
+<?php
+
+namespace App\Http\Controllers\Clinician;
+
+use App\Enums\AdviceSection;
+use App\Models\AdviceItem;
+use App\Models\Category;
+use App\Models\Procedure;
+use App\Models\TimelineStep;
+use App\Services\Leaflet\LeafletDocument;
+use App\Services\Leaflet\SharedAdvice;
+use App\Services\Leaflet\ThemeColor;
+use Carbon\CarbonImmutable;
+
+/** A JSON-compatible snapshot of the content shown for review. */
+final class ReviewedDocument
+{
+    public static function capture(LeafletDocument $document): array
+    {
+        return [
+            'locale' => $document->locale,
+            'firstName' => $document->firstName,
+            'date' => $document->date?->format('Y-m-d'),
+            'forceDraftMarks' => $document->forceDraftMarks,
+            'sections' => array_map(fn (array $section) => [
+                'procedure' => $section['procedure']->getAttributes(),
+                'category' => $section['procedure']->category->getAttributes(),
+                'timeline' => $section['procedure']->timelineSteps->map(fn ($step) => $step->getAttributes())->all(),
+                'advice' => $section['procedure']->adviceItems->map(fn ($item) => $item->getAttributes())->all(),
+                'color' => $section['theme']->base(),
+            ], $document->sections),
+        ];
+    }
+
+    public static function restore(array $snapshot): LeafletDocument
+    {
+        $sections = [];
+        foreach ($snapshot['sections'] as $section) {
+            $procedure = (new Procedure)->setRawAttributes($section['procedure']);
+            $procedure->setRelation('category', (new Category)->setRawAttributes($section['category']));
+            $procedure->setRelation('timelineSteps', collect($section['timeline'])->map(fn ($row) => (new TimelineStep)->setRawAttributes($row)));
+            $procedure->setRelation('adviceItems', collect($section['advice'])->map(fn ($row) => (new AdviceItem)->setRawAttributes($row)));
+            $sections[] = ['procedure' => $procedure, 'theme' => new ThemeColor($section['color'])];
+        }
+
+        $sharedKeys = SharedAdvice::keys($sections);
+        $general = [];
+        $seen = [];
+        foreach ($sections as ['procedure' => $procedure]) {
+            foreach ($procedure->adviceItems as $item) {
+                if ($item->section !== AdviceSection::RedFlag && in_array($item->merge_key, $sharedKeys, true) && ! isset($seen[$item->merge_key])) {
+                    $general[] = $item;
+                    $seen[$item->merge_key] = true;
+                }
+            }
+        }
+
+        return new LeafletDocument($snapshot['locale'], $snapshot['firstName'], $snapshot['date'] ? CarbonImmutable::createFromFormat('!Y-m-d', $snapshot['date']) : null, $sections, $general, $sharedKeys, $snapshot['forceDraftMarks']);
+    }
+}
