@@ -2,9 +2,11 @@
 
 namespace App\Services\Clinician;
 
+use App\Enums\ProcedureStatus;
 use App\Models\Procedure;
 use App\Services\Leaflet\LeafletBuilder;
 use App\Services\Leaflet\LeafletDocument;
+use App\Services\Leaflet\SharedAdvice;
 
 /**
  * Deterministic generator with no network: it reuses the seeded procedures'
@@ -29,9 +31,22 @@ final class FakeClinicianGenerator implements ClinicianLeafletGenerator
             )).' END', $slugs,
         )->pluck('id')->all();
 
-        return $this->builder->build(
+        $document = $this->builder->build(
             $ids, $input->locale, $input->firstName, $input->date,
             includeInactive: true, forceDraftMarks: true,
+        );
+
+        // The generated document is always a draft, even when its source was published.
+        $sections = array_map(static function (array $section): array {
+            $section['procedure'] = clone $section['procedure'];
+            $section['procedure']->status = ProcedureStatus::Draft;
+
+            return $section;
+        }, $document->sections);
+
+        return new LeafletDocument(
+            $document->locale, $document->firstName, $document->date,
+            $sections, $document->general, SharedAdvice::keys($sections), true,
         );
     }
 }

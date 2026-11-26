@@ -35,7 +35,9 @@ class AppServiceProvider extends ServiceProvider
             default => throw new ChatUnavailable,
         });
         // Clinician generator: the 'openai' arm is added by the backend task.
-        $this->app->bind(ClinicianLeafletGenerator::class, fn ($app) => $app->make(FakeClinicianGenerator::class));
+        $this->app->bind(ClinicianLeafletGenerator::class, fn ($app) => $app->make(match (config('clinician.provider')) {
+            'fake' => FakeClinicianGenerator::class, 'openai' => 'App\\Services\\Clinician\\OpenAiClinicianGenerator', default => throw new ('App\\Services\\Clinician\\ClinicianUnavailable')
+        }));
     }
 
     /**
