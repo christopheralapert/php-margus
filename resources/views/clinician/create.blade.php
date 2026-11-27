@@ -1,7 +1,9 @@
 @extends('layouts.patient')
 @section('content')
 <h1 class="text-3xl font-semibold">{{ __('clinician.title') }}</h1>
-<p class="mt-5 rounded-xl border border-amber-300 bg-amber-50 p-4">{{ __(config('app.demo_mode') ? 'clinician.notes_privacy' : 'clinician.disclaimer') }}</p>
+@if (! config('app.demo_mode'))
+    <p class="mt-5 rounded-xl border border-amber-300 bg-amber-50 p-4">{{ __('clinician.disclaimer') }}</p>
+@endif
 @if ($errors->any())<div role="alert" class="mt-5 bg-red-50 p-4"><p>{{ __('clinician.errors') }}</p><ul>@foreach ($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
 @php($selected = old('selected', collect(old('entries', session('clinician.entries', [])))->pluck('baseSlug')->all()))
 @php($entryNotes = old('entry_notes', collect(old('entries', session('clinician.entries', [])))->pluck('note', 'baseSlug')->all()))
@@ -53,9 +55,12 @@
     </noscript>
     <div>
         <label for="circumstances" class="block font-semibold">{{ __('clinician.circumstances') }}</label>
-        <textarea id="circumstances" name="circumstances" maxlength="500" rows="3" class="mt-2 w-full rounded-xl border-slate-400">{{ old('circumstances', session('clinician.circumstances')) }}</textarea>
+        <textarea id="circumstances" name="circumstances" @if (config('app.demo_mode')) aria-describedby="demo-data-help" @endif maxlength="500" rows="3" class="mt-2 w-full rounded-xl border-slate-400">{{ old('circumstances', session('clinician.circumstances')) }}</textarea>
     </div>
-    <div><label for="notes" class="block font-semibold">{{ __('clinician.notes') }}</label><textarea id="notes" name="notes" maxlength="500" rows="4" class="mt-2 w-full rounded-xl border-slate-400">{{ old('notes', session('clinician.notes')) }}</textarea></div>
+    <div><label for="notes" class="block font-semibold">{{ __('clinician.notes') }}</label><textarea id="notes" name="notes" @if (config('app.demo_mode')) aria-describedby="demo-data-help" @endif maxlength="500" rows="4" class="mt-2 w-full rounded-xl border-slate-400">{{ old('notes', session('clinician.notes')) }}</textarea></div>
+    @if (config('app.demo_mode'))
+        <p id="demo-data-help" class="text-sm text-slate-600">{{ __('clinician.demo_data_help') }}</p>
+    @endif
     <div><label for="first_name" class="block font-semibold">{{ __('clinician.first_name') }}</label><input id="first_name" name="first_name" value="{{ old('first_name', session('clinician.firstName')) }}" maxlength="40" autocomplete="given-name" class="mt-2 min-h-11 w-full rounded-xl border-slate-400"></div>
     <div><label for="date" class="block font-semibold">{{ __('clinician.date') }}</label><input id="date" name="date" value="{{ old('date', session('clinician.date') ? \App\Support\DateFormat::input(\Carbon\CarbonImmutable::parse(session('clinician.date'))) : '') }}" inputmode="numeric" maxlength="10" placeholder="{{ __('wizard.date_placeholder') }}" aria-describedby="date-hint" class="mt-2 min-h-11 w-full rounded-xl border-slate-400"><p id="date-hint" class="mt-2 text-sm">{{ __('wizard.date_hint') }}</p></div>
     <div><p id="consent-help">{{ __('clinician.consent_help') }}</p><label for="consent" class="mt-4 flex min-h-11 items-start gap-3"><input id="consent" name="consent" type="checkbox" value="1" @checked(old('consent')) aria-describedby="consent-help" class="mt-1 h-5 w-5"><span>{{ __('clinician.consent') }}</span></label></div>

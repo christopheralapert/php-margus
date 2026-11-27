@@ -180,6 +180,28 @@ class ClinicianTest extends TestCase
         $this->post('/en/clinician/pdf', ['token' => session('clinician.token'), 'format' => 'trifold'])->assertOk();
     }
 
+    public function test_demo_privacy_help_appears_below_both_fields_only_in_demo_mode(): void
+    {
+        config(['clinician.enabled' => true]);
+        $this->actingAs($this->admin());
+
+        foreach (['et', 'en'] as $locale) {
+            $helper = __('clinician.demo_data_help', [], $locale);
+            $warning = __('clinician.disclaimer', [], $locale);
+
+            config(['app.demo_mode' => true]);
+            $this->get("/{$locale}/clinician")->assertOk()
+                ->assertDontSee($warning)
+                ->assertDontSee('border-amber-300 bg-amber-50')
+                ->assertSeeInOrder(['id="circumstances"', 'id="notes"', 'id="demo-data-help"', $helper, 'id="first_name"'], false);
+
+            config(['app.demo_mode' => false]);
+            $this->get("/{$locale}/clinician")->assertOk()
+                ->assertSee($warning)
+                ->assertDontSee($helper);
+        }
+    }
+
     public function test_demo_mode_hides_presentation_marks_for_catalogue_and_clinician_leaflets(): void
     {
         config(['app.demo_mode' => true, 'clinician.enabled' => true, 'leaflet.show_draft_marks' => true]);

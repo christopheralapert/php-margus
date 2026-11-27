@@ -8,7 +8,7 @@ return [
     'field_follow_up' => 'Follow-up',
     'field_summary' => 'Summary',
     'field_name' => 'Procedure name',
-    'notes_privacy' => 'Keep identifying information out of the notes.',
+    'demo_data_help' => 'Use synthetic patient data only in the demo environment.',
     'provider_output' => 'The AI provider could not return a complete leaflet. Try shorter instructions or select fewer procedures.',
     'provider_busy' => 'The AI provider is busy or its quota has been reached. Try again later.',
     'provider_configuration' => 'Check the AI provider settings, model and API key, then try again.',

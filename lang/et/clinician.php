@@ -8,7 +8,7 @@ return [
     'field_follow_up' => 'Järelkontroll',
     'field_summary' => 'Kokkuvõte',
     'field_name' => 'Protseduuri nimi',
-    'notes_privacy' => 'Ära lisa märkmetesse isikut tuvastavaid andmeid.',
+    'demo_data_help' => 'Demokeskkonnas kasuta ainult väljamõeldud patsiendiandmeid.',
     'provider_output' => 'Tehisaru teenus ei tagastanud terviklikku voldikut. Lühenda juhiseid või vali vähem protseduure.',
     'provider_busy' => 'Tehisaru teenus on hõivatud või kasutuslimiit on täis. Proovi hiljem uuesti.',
     'provider_configuration' => 'Kontrolli tehisaru teenuse seadeid, mudelit ja API-võtit ning proovi uuesti.',
