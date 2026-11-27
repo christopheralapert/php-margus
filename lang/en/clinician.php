@@ -15,6 +15,7 @@ return [
     'first_name' => 'Patient first name (optional)',
     'date' => 'Procedure date (optional)',
     'preview' => 'Preview leaflet',
+    'loading' => 'Preparing the leaflet…',
     'download' => 'Download A5 PDF',
     'download_trifold' => 'Download trifold PDF',
     'edit' => 'Start again',

@@ -15,6 +15,7 @@ return [
     'first_name' => 'Patsiendi eesnimi (valikuline)',
     'date' => 'Protseduuri kuupäev (valikuline)',
     'preview' => 'Vaata voldiku eelvaadet',
+    'loading' => 'Voldiku koostamine…',
     'download' => 'Laadi alla A5 PDF',
     'download_trifold' => 'Laadi alla kolmikvoldiku PDF',
     'edit' => 'Alusta uuesti',

@@ -4,6 +4,7 @@ export default (initial = [], procedures = [], notes = {}, removeLabel = '') => 
     notes,
     removeLabel,
     choice: '',
+    submitting: false,
     canAdd(slug) {
         return !!slug && !this.selected.includes(slug) && this.selected.length < 5;
     },
