@@ -14,14 +14,14 @@
         @foreach ($advice->redFlags($doc) as $flag)
             @if (count($doc->sections) > 1 && $flag['procedure'] && $previousProcedureId !== $flag['procedure']->id)
                 <tr>
-                    <td colspan="2" class="redflag-group">{!! $icons->dot($flag['theme']->base(), 3) !!} {{ $flag['procedure']->getTranslation('name', $doc->locale) }}</td>
+                    <td colspan="2" class="redflag-group">{!! $icons->dot($flag['theme']->base(), 3) !!} {{ $doc->text($flag['procedure'], 'name') }}</td>
                 </tr>
             @endif
             @php($previousProcedureId = $flag['procedure']?->id)
             <tr>
                 <td width="6mm" class="redflag-dot">{!! $icons->dot('#D93B3B', 2.5) !!}</td>
                 <td width="104mm">
-                    {{ $flag['item']->getTranslation('text', $doc->locale) }}
+                    {{ $doc->text($flag['item'], 'text') }}
                 </td>
             </tr>
         @endforeach

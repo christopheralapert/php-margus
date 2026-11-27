@@ -3,13 +3,17 @@
 namespace Tests\Feature\Clinician;
 
 use App\Enums\ConsentPurpose;
+use App\Enums\LeafletFormat;
+use App\Enums\ProcedureStatus;
 use App\Http\Controllers\Clinician\ReviewedDocument;
 use App\Models\Procedure;
 use App\Models\User;
 use App\Services\Clinician\ClinicianInput;
 use App\Services\Clinician\ClinicianLeafletGenerator;
+use App\Services\Leaflet\RendersPdf;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use RuntimeException;
 use Tests\TestCase;
 
@@ -136,5 +140,62 @@ class ClinicianTest extends TestCase
         $procedure = Procedure::factory()->create();
         $this->mock(ClinicianLeafletGenerator::class)->shouldReceive('generate')->andThrow(new RuntimeException('sensitive'));
         $this->actingAs($this->admin())->from('/et/clinician')->post('/et/clinician/preview', ['entries' => [['baseSlug' => $procedure->slug]]])->assertRedirect('/et/clinician')->assertSessionHas('status', __('clinician.unavailable'));
+    }
+
+    public function test_browser_submission_redirects_and_cannot_be_replayed(): void
+    {
+        config(['clinician.enabled' => true]);
+        $procedure = Procedure::factory()->create();
+        $this->actingAs($this->admin());
+        $input = [
+            'submission' => (string) Str::uuid(),
+            'entries' => [['baseSlug' => $procedure->slug]],
+            'notes' => 'Use short sentences',
+            'circumstances' => 'Limited hand mobility',
+        ];
+        $this->post('/en/clinician/preview', $input)->assertRedirect('/en/clinician/review');
+        $this->get('/en/clinician/review')->assertOk()->assertSee(__('clinician.edit_sections', [], 'en'));
+        $this->post('/en/clinician/preview', $input)->assertRedirect('/en/clinician')->assertSessionHas('status', __('clinician.duplicate', [], 'en'));
+        $this->get('/en/clinician')->assertSee('Use short sentences')->assertSee('Limited hand mobility');
+    }
+
+    public function test_saved_edits_replace_the_reviewed_version_and_reach_the_pdf_renderer(): void
+    {
+        config(['clinician.enabled' => true]);
+        $procedure = Procedure::factory()->withContent()->create();
+        $this->actingAs($this->admin())->post('/en/clinician/preview', ['entries' => [['baseSlug' => $procedure->slug]]])->assertOk();
+        $token = session('clinician.token');
+        $this->from('/en/clinician/review')->post('/en/clinician/review', [
+            'token' => $token, 'edits' => [['procedure_summary' => 'Use 20 mg.']],
+        ])->assertSessionHasErrors('edits');
+        $this->post('/en/clinician/review', [
+            'token' => $token, 'edits' => [['procedure_summary' => 'Revised recovery summary']],
+        ])->assertRedirect('/en/clinician/review');
+        $this->get('/en/clinician/review')->assertSee('Revised recovery summary');
+        $this->post('/en/clinician/pdf', ['token' => $token, 'format' => 'trifold'])->assertRedirect('/en/clinician');
+        $this->mock(RendersPdf::class)->shouldReceive('render')->once()
+            ->withArgs(fn ($doc, $print, $categoryProof, $format) => $doc->text($doc->sections[0]['procedure'], 'summary') === 'Revised recovery summary'
+                && $format === LeafletFormat::Trifold)
+            ->andReturn('%PDF');
+        $this->post('/en/clinician/pdf', ['token' => session('clinician.token'), 'format' => 'trifold'])->assertOk();
+    }
+
+    public function test_demo_mode_hides_presentation_marks_for_catalogue_and_clinician_leaflets(): void
+    {
+        config(['app.demo_mode' => true, 'clinician.enabled' => true, 'leaflet.show_draft_marks' => true]);
+        $procedure = Procedure::factory()->withContent()->create([
+            'summary' => ['et' => 'MUSTAND — Näide: Taastumine', 'en' => 'DRAFT — Example: Recovery'],
+        ]);
+        $this->actingAs($this->admin());
+        foreach (['en' => 'Recovery', 'et' => 'Taastumine'] as $locale => $summary) {
+            $this->get("/{$locale}/l/{$procedure->slug}")->assertOk()->assertSee($summary)
+                ->assertDontSee(__('wizard.draft', [], $locale));
+            $this->post("/{$locale}/clinician/preview", ['entries' => [['baseSlug' => $procedure->slug]]])
+                ->assertOk()->assertSee($summary)->assertDontSee(__('wizard.draft', [], $locale))
+                ->assertSee(__('app.demo_environment', [], $locale));
+        }
+        $this->assertSame(ProcedureStatus::Draft, $procedure->fresh()->status);
+        config(['app.demo_mode' => false]);
+        $this->get("/en/l/{$procedure->slug}")->assertOk()->assertSee('DRAFT — Example: Recovery');
     }
 }

@@ -17,7 +17,7 @@ final class PdfAdvice
         $sharedKeys = SharedAdvice::keys($doc->sections, true);
         foreach ($doc->sections as ['procedure' => $procedure, 'theme' => $theme]) {
             foreach ($procedure->adviceItems->where('section', AdviceSection::RedFlag) as $item) {
-                if (trim($item->getTranslation('text', $doc->locale)) === '') {
+                if (trim($doc->text($item, 'text')) === '') {
                     continue;
                 }
                 $key = $item->merge_key;
@@ -47,7 +47,7 @@ final class PdfAdvice
                 ? ($procedure ? $doc->advice($procedure, AdviceSection::from($section)) : ($doc->general()[$section] ?? collect()))
                 : $procedure->adviceItems->where('section', AdviceSection::from($section));
             $paragraphs = $items
-                ->map(fn ($item): string => trim($item->getTranslation('text', $locale)))
+                ->map(fn ($item): string => trim(LeafletDocument::displayText($item->getTranslation('text', $locale))))
                 ->filter(fn (string $text): bool => $text !== '')->values()->all();
             if ($paragraphs === []) {
                 continue;

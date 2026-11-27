@@ -5,6 +5,13 @@ export default (initial = [], procedures = [], notes = {}, removeLabel = '') => 
     removeLabel,
     choice: '',
     submitting: false,
+    startSubmission(event) {
+        if (this.submitting) {
+            event.preventDefault();
+            return;
+        }
+        this.submitting = true;
+    },
     canAdd(slug) {
         return !!slug && !this.selected.includes(slug) && this.selected.length < 5;
     },

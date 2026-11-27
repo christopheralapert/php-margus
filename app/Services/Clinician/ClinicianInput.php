@@ -19,5 +19,6 @@ final readonly class ClinicianInput
         public ?string $notes = null,
         public ?string $firstName = null,
         public ?string $date = null,
+        public ?string $circumstances = null,
     ) {}
 }

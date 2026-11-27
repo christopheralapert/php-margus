@@ -73,8 +73,10 @@ Route::prefix('{locale}')
             ->middleware(['auth', 'verified', 'can:admin'])
             ->group(function () {
                 Route::get('/', [ClinicianController::class, 'create'])->name('create');
+                Route::get('/review', [ClinicianController::class, 'review'])->name('review');
+                Route::post('/review', [ClinicianController::class, 'update'])->name('update')->block();
                 Route::post('/preview', [ClinicianController::class, 'preview'])->name('preview');
-                Route::post('/pdf', [ClinicianController::class, 'pdf'])->name('pdf');
+                Route::post('/pdf', [ClinicianController::class, 'pdf'])->name('pdf')->block();
             });
 
         // Admin catalogue (T4.1).

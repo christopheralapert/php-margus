@@ -14,7 +14,7 @@ final class ClinicianSafety
 
     private const EMERGENCY = ['et' => 'Kui sul tekib hingamisraskus, rindkerevalu, tugev verejooks või minestus, helista 112.', 'en' => 'Call 112 if you develop difficulty breathing, chest pain, heavy bleeding or fainting.', 'merge_key' => 'general.red_flag_112'];
 
-    public function sanitize(array $content, Procedure $base): array
+    public function sanitize(array $content, Procedure $base, bool $seedFallback = true): array
     {
         $base->loadMissing(['timelineSteps', 'adviceItems']);
         $result = ['base_slug' => $base->slug];
@@ -53,7 +53,7 @@ final class ClinicianSafety
             }
             if ($section === AdviceSection::Pain) {
                 $result['advice']['pain'][] = self::PAIN + ['merge_key' => null];
-            } elseif ($result['advice'][$section->value] === []) {
+            } elseif ($seedFallback && $result['advice'][$section->value] === []) {
                 $result['advice'][$section->value][] = $this->translation([], $translations, 1000) + ['merge_key' => null];
             }
         }
@@ -63,6 +63,16 @@ final class ClinicianSafety
         }
 
         return $result;
+    }
+
+    public function containsDose(string $text): bool
+    {
+        return preg_match(self::DOSE, $text) === 1;
+    }
+
+    public function isRequiredAdvice(string $text, string $locale): bool
+    {
+        return in_array($text, [self::PAIN[$locale], self::EMERGENCY[$locale]], true);
     }
 
     private function translation(mixed $value, array $fallback, int $limit): array

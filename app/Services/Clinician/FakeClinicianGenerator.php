@@ -46,7 +46,7 @@ final class FakeClinicianGenerator implements ClinicianLeafletGenerator
 
         return new LeafletDocument(
             $document->locale, $document->firstName, $document->date,
-            $sections, $document->general, SharedAdvice::keys($sections), true,
+            $sections, $document->general, SharedAdvice::keys($sections), true, personalized: true,
         );
     }
 }

@@ -22,7 +22,7 @@
     @endif
     <h1>{{ $t('pdf.title') }}</h1>
     @foreach ($doc->sections as ['procedure' => $procedure, 'theme' => $procedureTheme])
-        <div class="chip">{!! $icons->dot($procedureTheme->base(), 3) !!} {{ $procedure->getTranslation('name', $doc->locale) }}</div>
+        <div class="chip">{!! $icons->dot($procedureTheme->base(), 3) !!} {{ $doc->text($procedure, 'name') }}</div>
     @endforeach
     <div class="cover-details cover-sub">
         @if ($doc->firstName)<p>{{ $t('pdf.recipient', ['name' => $doc->firstName]) }}</p>@endif
@@ -41,11 +41,13 @@
             <tr><td width="8mm">{!! $icons->image($icon, $primary->dark(), 5) !!}</td><td>{{ $text }}</td></tr>
         @endforeach
     </table>
+    @unless ($doc->personalized)
     <table width="100%" autosize="1" class="qr"><tr>
         <td width="32mm"><img src="{{ $qr->dataUri($url) }}" width="32mm" height="32mm" alt=""></td>
         <td class="qr-caption">{{ $t('pdf.qr_caption') }}</td>
     </tr></table>
     <p class="url block"><a href="{{ $url }}">{!! $displayUrl !!}</a></p>
+    @endunless
     <div class="back-emergency">{!! str_replace('112', '<b>112</b>', e($t('pdf.back_emergency'))) !!}</div>
     <div class="disclaimer">{{ $settings->localized('leaflet.disclaimer', $doc->locale) }} {{ $t('pdf.back_contact') }}</div>
     <p class="small">{{ $t('pdf.created', ['date' => \App\Support\DateFormat::date(now(), $doc->locale), 'version' => config('leaflet.content_version', 'v1')]) }}</p>
@@ -79,6 +81,10 @@
     @foreach ($groups as $items)
         @if (count($doc->sections) > 1)<p class="strong block" style="color: {{ $items->first()['theme']->dark() }};">{{ $items->first()['heading'] }}</p>@endif
         @foreach ($items as $block)
+            @if (isset($block['summary']))
+                <p class="block">{{ $block['summary'] }}</p>
+                @continue
+            @endif
             <div class="timeline-step" style="border-color: {{ $block['theme']->base() }};">
                 <table width="100%" autosize="1" class="heading"><tr>
                     <td width="9mm">{!! $icons->timelineCircle(min(4, $block['number']), $block['theme']) !!}</td>
@@ -122,7 +128,7 @@
                 <td><h2 style="color: {{ $secondary->dark() }}; margin: 0;">{{ $t('pdf.follow_up') }}</h2></td>
             </tr></table>
             @foreach ($followUps as ['procedure' => $procedure])
-                <p>@if (count($doc->sections) > 1)<b>{{ $procedure->getTranslation('name', $doc->locale) }}</b><br>@endif{{ $procedure->getTranslation('follow_up', $doc->locale) }}</p>
+                <p>@if (count($doc->sections) > 1)<b>{{ $doc->text($procedure, 'name') }}</b><br>@endif{{ $doc->text($procedure, 'follow_up') }}</p>
             @endforeach
             @if ($doc->date)<p>{{ $t('pdf.procedure_date', ['date' => $doc->formattedDate()]) }}</p>@endif
         </div>

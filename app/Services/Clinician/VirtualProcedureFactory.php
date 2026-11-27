@@ -61,6 +61,6 @@ final class VirtualProcedureFactory
             }
         }
 
-        return new LeafletDocument($locale, $firstName, $date ? CarbonImmutable::createFromFormat('!Y-m-d', $date) : null, $sections, $general, $sharedKeys, true);
+        return new LeafletDocument($locale, $firstName, $date ? CarbonImmutable::createFromFormat('!Y-m-d', $date) : null, $sections, $general, $sharedKeys, true, personalized: true);
     }
 }

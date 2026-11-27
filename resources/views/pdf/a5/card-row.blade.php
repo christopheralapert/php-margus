@@ -2,6 +2,6 @@
     @for ($column = 0; $column < $columns; $column++)
         @php($item = $items->get($row + $column * $rowCount))
         <td width="6mm" class="item-icon">@if ($item){!! $icons->image($icon, $colors['base'], 4) !!}@endif</td>
-        <td width="{{ $columns === 2 ? '50%' : '100%' }}" class="item-copy">@if ($item){{ $item->getTranslation('text', $doc->locale) }}@endif</td>
+        <td width="{{ $columns === 2 ? '50%' : '100%' }}" class="item-copy">@if ($item){{ $doc->text($item, 'text') }}@endif</td>
     @endfor
 </tr></table>

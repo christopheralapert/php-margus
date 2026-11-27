@@ -20,7 +20,7 @@ final class TrifoldRenderer
         $css = file_get_contents(resource_path('pdf/css/trifold.css'));
         $mpdf = $this->sheet(printMode: $printMode);
         $offset = $printMode ? 10 : 0;
-        $names = implode(', ', array_map(fn (array $section): string => $section['procedure']->getTranslation('name', $doc->locale), $doc->sections));
+        $names = implode(', ', array_map(fn (array $section): string => $doc->text($section['procedure'], 'name'), $doc->sections));
         $mpdf->SetTitle(__('pdf.metadata_title', ['procedures' => $names], $doc->locale));
         $mpdf->SetSubject(__('pdf.subject', [], $doc->locale));
         $mpdf->SetAuthor($this->settings->localized('clinic.name', $doc->locale) ?? '');
@@ -33,6 +33,7 @@ final class TrifoldRenderer
         $sheetCss = $css.($printMode ? "\n@page { size: 297mm 210mm; sheet-size: 317mm 230mm; marks: crop; }" : '');
         $mpdf->WriteHTML($sheetCss, HTMLParserMode::HEADER_CSS);
         $panels = $this->balanceTopics($doc, $this->panels($doc), $css);
+        $continuations = [];
         $padding = config('leaflet.trifold.padding');
         foreach (['outside', 'inside'] as $side => $key) {
             // HTML page creation applies @page sheet-size and crop marks.
@@ -51,12 +52,17 @@ final class TrifoldRenderer
             foreach (config('leaflet.trifold.'.$key) as $index => $width) {
                 $kind = array_keys($panels)[$side * 3 + $index];
                 $contentWidth = $width - 2 * $padding;
-                $panel = $this->fit($doc, $kind, $panels[$kind], $contentWidth, $css);
+                $panel = $doc->personalized && $kind !== 'cover'
+                    ? $this->panelLayout($doc, $kind, $panels[$kind], $contentWidth, $css)->Output('', Destination::STRING_RETURN)
+                    : $this->fit($doc, $kind, $panels[$kind], $contentWidth, $css);
                 // Import the measured normal-flow panel at 1:1 scale. Positioned
                 // HTML uses mPDF's header/footer mode, which suppresses margins.
-                $mpdf->setSourceFile(StreamReader::createByString($panel));
+                $pageCount = $mpdf->setSourceFile(StreamReader::createByString($panel));
                 $template = $mpdf->importPage(1);
                 $mpdf->useTemplate($template, $left + $padding + $offset, $offset, $contentWidth, 210);
+                for ($page = 2; $page <= $pageCount; $page++) {
+                    $continuations[$page][$key][] = [$mpdf->importPage($page), $left + $padding + $offset, $offset, $contentWidth, 210];
+                }
                 if ($kind === 'cover') {
                     // Top-level decoration: mPDF cannot position nested blocks.
                     $primary = $this->settings->get('brand.colors')['primary'];
@@ -75,6 +81,16 @@ final class TrifoldRenderer
         }
         if ($mpdf->page !== 2) {
             throw new RuntimeException('Tri-fold layout must have exactly two pages.');
+        }
+
+        ksort($continuations);
+        foreach ($continuations as $sides) {
+            foreach (['outside', 'inside'] as $side) {
+                $mpdf->AddPage();
+                foreach ($sides[$side] ?? [] as $panel) {
+                    $mpdf->useTemplate(...$panel);
+                }
+            }
         }
 
         return $mpdf->Output('', Destination::STRING_RETURN);
@@ -191,11 +207,14 @@ final class TrifoldRenderer
     {
         $panels = ['redflags' => [], 'back' => [], 'cover' => [], 'timeline' => [], 'cards' => [], 'topics' => []];
         foreach ($this->advice->redFlags($doc) as $flag) {
-            $panels['redflags'][] = ['theme' => $flag['theme'], 'group' => $flag['procedure']?->id ?? 'general', 'heading' => $flag['procedure']?->getTranslation('name', $doc->locale), 'text' => $flag['item']->getTranslation('text', $doc->locale)];
+            $panels['redflags'][] = ['theme' => $flag['theme'], 'group' => $flag['procedure']?->id ?? 'general', 'heading' => $doc->text($flag['procedure'], 'name'), 'text' => $doc->text($flag['item'], 'text')];
         }
         foreach ($doc->sections as ['procedure' => $procedure, 'theme' => $theme]) {
+            if ($doc->personalized && filled($doc->text($procedure, 'summary'))) {
+                $panels['timeline'][] = ['theme' => $theme, 'group' => $procedure->id, 'heading' => $doc->text($procedure, 'name'), 'summary' => $doc->text($procedure, 'summary')];
+            }
             foreach ($procedure->timelineSteps as $index => $step) {
-                $panels['timeline'][] = ['theme' => $theme, 'number' => $index + 1, 'title' => $step->getTranslation('title', $doc->locale), 'group' => $procedure->id, 'heading' => $procedure->getTranslation('name', $doc->locale), 'label' => $step->getTranslation('marker', $doc->locale), 'text' => $step->getTranslation('body', $doc->locale)];
+                $panels['timeline'][] = ['theme' => $theme, 'number' => $index + 1, 'title' => $doc->text($step, 'title'), 'group' => $procedure->id, 'heading' => $doc->text($procedure, 'name'), 'label' => $doc->text($step, 'marker'), 'text' => $doc->text($step, 'body')];
             }
         }
         foreach (['do', 'dont'] as $section) {
@@ -204,12 +223,12 @@ final class TrifoldRenderer
                 $items = $items->concat($doc->advice($procedure, AdviceSection::from($section)));
             }
             foreach ($items as $item) {
-                if (trim($item->getTranslation('text', $doc->locale)) === '') {
+                if (trim($doc->text($item, 'text')) === '') {
                     continue;
                 }
                 $panels['cards'][] = [
                     'group' => $section, 'heading' => __('pdf.cards.'.$section, [], $doc->locale),
-                    'text' => $item->getTranslation('text', $doc->locale),
+                    'text' => $doc->text($item, 'text'),
                 ];
             }
         }

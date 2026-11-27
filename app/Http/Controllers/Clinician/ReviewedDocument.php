@@ -55,6 +55,6 @@ final class ReviewedDocument
             }
         }
 
-        return new LeafletDocument($snapshot['locale'], $snapshot['firstName'], $snapshot['date'] ? CarbonImmutable::createFromFormat('!Y-m-d', $snapshot['date']) : null, $sections, $general, $sharedKeys, $snapshot['forceDraftMarks']);
+        return new LeafletDocument($snapshot['locale'], $snapshot['firstName'], $snapshot['date'] ? CarbonImmutable::createFromFormat('!Y-m-d', $snapshot['date']) : null, $sections, $general, $sharedKeys, $snapshot['forceDraftMarks'], personalized: true);
     }
 }

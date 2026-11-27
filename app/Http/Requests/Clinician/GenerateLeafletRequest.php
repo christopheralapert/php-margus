@@ -28,9 +28,11 @@ class GenerateLeafletRequest extends LeafletRequest
         $personal = parent::rules();
 
         return [
+            'submission' => ['nullable', 'uuid'],
             'entries' => ['required', 'array', 'min:1', 'max:5'],
             'entries.*.baseSlug' => ['required', 'string', 'distinct', Rule::exists('procedures', 'slug')],
             'entries.*.note' => ['nullable', 'string', 'max:120', 'regex:/\A[\p{L}\p{M}\p{N}\p{P}\p{Zs}]*\z/u'],
+            'circumstances' => ['nullable', 'string', 'max:500'],
             'notes' => ['nullable', 'string', 'max:500'],
             'first_name' => $personal['first_name'],
             'date' => $personal['date'],

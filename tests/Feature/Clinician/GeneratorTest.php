@@ -3,6 +3,7 @@
 namespace Tests\Feature\Clinician;
 
 use App\Enums\AdviceSection;
+use App\Enums\LeafletFormat;
 use App\Enums\ProcedureStatus;
 use App\Models\Procedure;
 use App\Services\Clinician\ClinicianContent;
@@ -20,6 +21,8 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Symfony\Component\Process\ExecutableFinder;
+use Symfony\Component\Process\Process;
 use Tests\TestCase;
 
 final class GeneratorTest extends TestCase
@@ -178,5 +181,48 @@ final class GeneratorTest extends TestCase
         $result = app(ClinicianSafety::class)->sanitize($payload, $base);
 
         $this->assertSame('Use pain relief as prescribed by your doctor.', $result['name']['en']);
+    }
+
+    public function test_openai_uses_revised_instructions_and_case_details_for_multiple_procedures(): void
+    {
+        $first = $this->generated();
+        $second = $first;
+        $second['base_slug'] = 'wound-suturing';
+        Http::fake(['https://example.test/v1/chat/completions' => function (Request $request) use ($first, $second) {
+            $case = json_decode($request['messages'][1]['content'], true, flags: JSON_THROW_ON_ERROR);
+            $this->assertSame('en', $case['locale']);
+            $this->assertSame('Limited hand mobility', $case['circumstances']);
+            $this->assertSame(['tooth-extraction', 'wound-suturing'], array_column($case['procedures'], 'base_slug'));
+            $this->assertSame('Left forearm', $case['procedures'][1]['note']);
+            $this->assertArrayNotHasKey('firstName', $case);
+            $this->assertArrayNotHasKey('date', $case);
+            $this->assertTrue($request['response_format']['json_schema']['strict']);
+
+            $first['summary']['en'] = match ($case['instructions']) {
+                'Emphasize rest' => 'Plan time to rest between activities.',
+                'Emphasize help at home' => 'Ask someone at home to help with daily tasks.',
+            };
+
+            return Http::response(['choices' => [['finish_reason' => 'stop', 'message' => [
+                'content' => json_encode(['procedures' => [$first, $second]], JSON_THROW_ON_ERROR),
+            ]]]]);
+        }]);
+        $entries = [['baseSlug' => 'tooth-extraction'], ['baseSlug' => 'wound-suturing', 'note' => 'Left forearm']];
+        $generator = app(OpenAiClinicianGenerator::class);
+        foreach (['Emphasize rest' => 'Plan time to rest between activities.', 'Emphasize help at home' => 'Ask someone at home to help with daily tasks.'] as $instructions => $summary) {
+            $doc = $generator->generate(new ClinicianInput('en', $entries, $instructions, 'Mari', '2026-11-26', 'Limited hand mobility'));
+            $this->assertCount(2, $doc->sections);
+            $this->assertSame($summary, $doc->text($doc->sections[0]['procedure'], 'summary'));
+            foreach (LeafletFormat::cases() as $format) {
+                $pdf = app(PdfRenderer::class)->render($doc, format: $format);
+                $this->assertStringStartsWith('%PDF', $pdf);
+                if ($extractor = (new ExecutableFinder)->find('pdftotext')) {
+                    $text = (new Process([$extractor, '-', '-']))->setInput($pdf);
+                    $text->mustRun();
+                    $this->assertStringContainsString($summary, preg_replace('/\s+/', ' ', $text->getOutput()));
+                }
+            }
+        }
+        Http::assertSentCount(2);
     }
 }

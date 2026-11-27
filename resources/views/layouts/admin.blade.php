@@ -48,6 +48,7 @@
         @endif
         @yield('content')
     </main>
-    <footer class="mx-auto w-full max-w-7xl px-4 py-6 sm:px-8"><a href="{{ route('home') }}" class="inline-flex min-h-11 items-center underline">{{ __('app.title') }}</a></footer>
+    <footer class="mx-auto w-full max-w-7xl px-4 py-6 sm:px-8"><a href="{{ route('home') }}" class="inline-flex min-h-11 items-center underline">{{ __('app.title') }}</a>    <x-demo-indicator />
+    </footer>
 </body>
 </html>

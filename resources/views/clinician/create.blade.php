@@ -1,12 +1,13 @@
 @extends('layouts.patient')
 @section('content')
 <h1 class="text-3xl font-semibold">{{ __('clinician.title') }}</h1>
-<p class="mt-5 rounded-xl border border-amber-300 bg-amber-50 p-4">{{ __('clinician.disclaimer') }}</p>
+<p class="mt-5 rounded-xl border border-amber-300 bg-amber-50 p-4">{{ __(config('app.demo_mode') ? 'clinician.notes_privacy' : 'clinician.disclaimer') }}</p>
 @if ($errors->any())<div role="alert" class="mt-5 bg-red-50 p-4"><p>{{ __('clinician.errors') }}</p><ul>@foreach ($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
 @php($selected = old('selected', collect(old('entries', session('clinician.entries', [])))->pluck('baseSlug')->all()))
 @php($entryNotes = old('entry_notes', collect(old('entries', session('clinician.entries', [])))->pluck('note', 'baseSlug')->all()))
-<form method="POST" action="{{ route('clinician.preview') }}" class="mt-8 space-y-6" x-data="clinicianPicker({{ Js::from($selected) }}, {{ Js::from($common->concat($other)->map(fn ($p) => ['slug' => $p->slug, 'name' => $p->getTranslation('name', app()->getLocale())])->values()) }}, {{ Js::from($entryNotes) }}, {{ Js::from(__('clinician.remove')) }})" @submit="submitting = true" @pageshow.window="submitting = false" :aria-busy="submitting">
+<form method="POST" action="{{ route('clinician.preview') }}" class="mt-8 space-y-6" x-data="clinicianPicker({{ Js::from($selected) }}, {{ Js::from($common->concat($other)->map(fn ($p) => ['slug' => $p->slug, 'name' => $p->getTranslation('name', app()->getLocale())])->values()) }}, {{ Js::from($entryNotes) }}, {{ Js::from(__('clinician.remove')) }})" @submit="startSubmission($event)" @pageshow.window="submitting = false" :aria-busy="submitting">
     @csrf
+    <input type="hidden" name="submission" value="{{ \Illuminate\Support\Str::uuid() }}">
     <p id="choose-help">{{ __('clinician.choose') }}</p>
     <div x-cloak>
         <h2 class="text-xl font-semibold">{{ __('clinician.fast') }}</h2>
@@ -50,10 +51,14 @@
         </fieldset>
     @endforeach
     </noscript>
+    <div>
+        <label for="circumstances" class="block font-semibold">{{ __('clinician.circumstances') }}</label>
+        <textarea id="circumstances" name="circumstances" maxlength="500" rows="3" class="mt-2 w-full rounded-xl border-slate-400">{{ old('circumstances', session('clinician.circumstances')) }}</textarea>
+    </div>
     <div><label for="notes" class="block font-semibold">{{ __('clinician.notes') }}</label><textarea id="notes" name="notes" maxlength="500" rows="4" class="mt-2 w-full rounded-xl border-slate-400">{{ old('notes', session('clinician.notes')) }}</textarea></div>
     <div><label for="first_name" class="block font-semibold">{{ __('clinician.first_name') }}</label><input id="first_name" name="first_name" value="{{ old('first_name', session('clinician.firstName')) }}" maxlength="40" autocomplete="given-name" class="mt-2 min-h-11 w-full rounded-xl border-slate-400"></div>
     <div><label for="date" class="block font-semibold">{{ __('clinician.date') }}</label><input id="date" name="date" value="{{ old('date', session('clinician.date') ? \App\Support\DateFormat::input(\Carbon\CarbonImmutable::parse(session('clinician.date'))) : '') }}" inputmode="numeric" maxlength="10" placeholder="{{ __('wizard.date_placeholder') }}" aria-describedby="date-hint" class="mt-2 min-h-11 w-full rounded-xl border-slate-400"><p id="date-hint" class="mt-2 text-sm">{{ __('wizard.date_hint') }}</p></div>
     <div><p id="consent-help">{{ __('clinician.consent_help') }}</p><label for="consent" class="mt-4 flex min-h-11 items-start gap-3"><input id="consent" name="consent" type="checkbox" value="1" @checked(old('consent')) aria-describedby="consent-help" class="mt-1 h-5 w-5"><span>{{ __('clinician.consent') }}</span></label></div>
-    <button type="submit" :disabled="selected.length === 0 || submitting" class="min-h-12 rounded-xl bg-brand-primary px-7 py-3 font-semibold text-white disabled:opacity-50"><span x-show="!submitting">{{ __('clinician.preview') }}</span><span x-cloak x-show="submitting" role="status">{{ __('clinician.loading') }}</span></button>
+    <button type="submit" :disabled="selected.length === 0 || submitting" class="min-h-12 rounded-xl bg-brand-primary px-7 py-3 font-semibold text-white disabled:opacity-50"><span x-show="!submitting">{{ __(session()->has('clinician.token') ? 'clinician.regenerate' : 'clinician.preview') }}</span><span x-cloak x-show="submitting" role="status">{{ __('clinician.loading') }}</span></button>
 </form>
 @endsection

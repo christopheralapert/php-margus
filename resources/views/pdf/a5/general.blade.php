@@ -8,7 +8,7 @@
 ])
 <div class="general-chips mb-s6">
     @foreach ($doc->sections as $covered)
-        <p class="strong general-chip">{!! $icons->dot($covered['theme']->base(), 3) !!}&#160;{{ str_replace(' ', "\u{00A0}", $covered['procedure']->getTranslation('name', $doc->locale)) }}</p>
+        <p class="strong general-chip">{!! $icons->dot($covered['theme']->base(), 3) !!}&#160;{{ str_replace(' ', "\u{00A0}", $doc->text($covered['procedure'], 'name')) }}</p>
     @endforeach
 </div>
 @include('pdf.a5.cards')

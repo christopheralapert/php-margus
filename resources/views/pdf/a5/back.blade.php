@@ -26,6 +26,7 @@
         <tr><td width="8mm">{!! $icons->image($icon, $primary->dark(), 5) !!}</td><td>{{ $text }}</td></tr>
     @endforeach
 </table>
+@unless ($doc->personalized)
 <table width="100%" autosize="1" class="back-qr mt-s6 mb-s6">
     <tr>
         <td width="32mm"><img src="{{ $qrCodes->dataUri($onlineUrl) }}" width="32mm" height="32mm" alt="{{ __('pdf.qr_caption', [], $doc->locale) }}"></td>
@@ -35,6 +36,7 @@
         </td>
     </tr>
 </table>
+@endunless
 <div class="back-emergency mb-s6">{!! str_replace('112', '<b>112</b>', e(__('pdf.back_emergency', [], $doc->locale))) !!}</div>
 <div class="back-disclaimer mb-s6">{{ $settings->localized('leaflet.disclaimer', $doc->locale) }} {{ __('pdf.back_contact', [], $doc->locale) }}</div>
 <p class="back-small">{{ __('pdf.created', ['date' => \App\Support\DateFormat::date(now(), $doc->locale), 'version' => config('leaflet.content_version', 'v1')], $doc->locale) }}</p>

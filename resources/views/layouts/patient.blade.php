@@ -46,6 +46,7 @@
             </div>
             <p class="mt-3 max-w-prose text-sm leading-relaxed text-slate-600">{{ $settings->localized('leaflet.disclaimer') }}</p>
         </div>
+        <x-demo-indicator />
     </footer>
 </body>
 </html>

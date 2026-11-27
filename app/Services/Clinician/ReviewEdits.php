@@ -1,0 +1,64 @@
+<?php
+
+namespace App\Services\Clinician;
+
+use App\Enums\AdviceSection;
+use App\Services\Leaflet\LeafletDocument;
+use Illuminate\Validation\ValidationException;
+
+final class ReviewEdits
+{
+    public function __construct(private readonly ClinicianSafety $safety) {}
+
+    public function fields(LeafletDocument $doc): array
+    {
+        $sections = [];
+        foreach ($doc->sections as $i => ['procedure' => $procedure]) {
+            $fields = [];
+            foreach (['name', 'summary', 'follow_up'] as $field) {
+                $fields["procedure_{$field}"] = [$procedure, $field, __('clinician.field_'.$field)];
+            }
+            foreach ($procedure->timelineSteps as $j => $step) {
+                foreach (['marker', 'title', 'body'] as $field) {
+                    $fields["timeline_{$j}_{$field}"] = [$step, $field, __('clinician.field_'.$field, ['number' => $j + 1])];
+                }
+            }
+            foreach ($procedure->adviceItems as $j => $item) {
+                $text = $item->getTranslation('text', $doc->locale);
+                if ($this->safety->isRequiredAdvice($text, $doc->locale)
+                    || ($item->section === AdviceSection::RedFlag && $item->merge_key === 'general.red_flag_112')) {
+                    continue;
+                }
+                $fields["advice_{$j}"] = [$item, 'text', $item->section->label()];
+            }
+            $sections[$i] = $fields;
+        }
+
+        return $sections;
+    }
+
+    public function apply(LeafletDocument $doc, array $edits): void
+    {
+        foreach ($this->fields($doc) as $i => $fields) {
+            foreach ($fields as $key => [$model, $field]) {
+                if (! array_key_exists($key, $edits[$i] ?? [])) {
+                    continue;
+                }
+                $value = $edits[$i][$key] ?? '';
+                if ($value === '' && in_array($field, ['name', 'marker', 'title', 'body'], true) && filled($doc->text($model, $field))) {
+                    throw ValidationException::withMessages(['edits' => __('clinician.required_edit')]);
+                }
+                if ($value === $doc->text($model, $field)) {
+                    continue;
+                }
+                if ($this->safety->containsDose($value) || (in_array($field, ['name', 'marker', 'title'], true) && mb_strlen($value) > 180)) {
+                    throw ValidationException::withMessages(['edits' => __('clinician.invalid_edit')]);
+                }
+                $model->setTranslation($field, $doc->locale, $value);
+                if ($field === 'text') {
+                    $model->merge_key = null;
+                }
+            }
+        }
+    }
+}

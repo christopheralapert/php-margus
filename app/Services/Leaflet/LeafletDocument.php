@@ -8,6 +8,7 @@ use App\Models\AdviceItem;
 use App\Models\Procedure;
 use App\Support\DateFormat;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 
 final readonly class LeafletDocument
@@ -24,6 +25,7 @@ final readonly class LeafletDocument
         public array $general = [],
         private array $sharedKeys = [],
         public bool $forceDraftMarks = false,
+        public bool $personalized = false,
     ) {}
 
     /** @return array<string, Collection<int, AdviceItem>> */
@@ -60,7 +62,21 @@ final readonly class LeafletDocument
 
     public function showDraftMarks(): bool
     {
-        return $this->hasDraft() && ($this->forceDraftMarks || config('leaflet.show_draft_marks'));
+        return ! config('app.demo_mode') && $this->hasDraft() && ($this->forceDraftMarks || config('leaflet.show_draft_marks'));
+    }
+
+    public function text(?Model $model, string $field): ?string
+    {
+        return $model === null ? null : self::displayText($model->getTranslation($field, $this->locale));
+    }
+
+    public static function displayText(string $text): string
+    {
+        if (! config('app.demo_mode')) {
+            return $text;
+        }
+
+        return preg_replace('/^(?:(?:draft|sample|example|mustand|näide|näidis)\h*(?:[:–—-]\h*|(?=$))\s*)+/imu', '', $text);
     }
 
     public function title(): string
