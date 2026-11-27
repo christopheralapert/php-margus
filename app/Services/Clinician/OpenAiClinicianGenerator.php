@@ -6,7 +6,11 @@ use App\Enums\TimelinePhase;
 use App\Models\Procedure;
 use App\Services\Chat\PiiScrubber;
 use App\Services\Leaflet\LeafletDocument;
+use GuzzleHttp\Exception\ConnectException;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
+use JsonException;
 use Throwable;
 
 final class OpenAiClinicianGenerator implements ClinicianLeafletGenerator
@@ -17,7 +21,7 @@ final class OpenAiClinicianGenerator implements ClinicianLeafletGenerator
     {
         $key = trim((string) config('clinician.openai.api_key'));
         if ($key === '') {
-            throw new ClinicianUnavailable('provider_configuration');
+            throw $this->failure('provider_configuration');
         }
 
         try {
@@ -39,43 +43,71 @@ PROMPT],
                 ],
                 'response_format' => ['type' => 'json_schema', 'json_schema' => ['name' => 'leaflet', 'strict' => true, 'schema' => ClinicianContent::schema()]],
             ]);
-            if ($response->status() === 429) {
-                throw new ClinicianUnavailable('provider_busy');
-            }
-            if (in_array($response->status(), [400, 401, 403, 404], true)) {
-                throw new ClinicianUnavailable('provider_configuration');
-            }
             if (! $response->successful()) {
-                throw new ClinicianUnavailable;
+                $status = $response->status();
+                $code = $response->json('error.code') ?? $response->json('error.type');
+                $reason = match (true) {
+                    in_array($code, ['insufficient_quota', 'billing_hard_limit_reached'], true) => 'provider_credits',
+                    in_array($status, [401, 403], true) => 'provider_authentication',
+                    $status === 429 => 'provider_busy',
+                    in_array($status, [408, 504], true) => 'provider_timeout',
+                    in_array($status, [400, 404], true) => 'provider_configuration',
+                    default => 'unavailable',
+                };
+
+                throw $this->failure($reason, ['http_status' => $status]);
             }
             $raw = $response->json('choices.0.message.content');
             if ($response->json('choices.0.finish_reason', 'stop') !== 'stop' || $response->json('choices.0.message.refusal') || ! is_string($raw)) {
-                throw new ClinicianUnavailable('provider_output');
+                throw $this->failure('provider_output');
             }
             $decoded = json_decode($raw, true, 512, JSON_THROW_ON_ERROR);
             if (! ClinicianContent::matchesSchema($decoded) || count($decoded['procedures']) !== count($bases)) {
-                throw new ClinicianUnavailable;
+                throw $this->failure('provider_output');
             }
             $clean = [];
             foreach ($bases as $i => $base) {
                 $entry = $decoded['procedures'][$i];
                 if (! is_array($entry) || ($entry['base_slug'] ?? null) !== $base->slug) {
-                    throw new ClinicianUnavailable;
+                    throw $this->failure('provider_output');
                 }
                 if (array_column($entry['timeline'], 'phase') !== array_column(TimelinePhase::cases(), 'value')) {
-                    throw new ClinicianUnavailable;
+                    throw $this->failure('provider_output');
                 }
                 $this->requireLeafletText($entry);
                 $clean[] = $this->safety->sanitize($entry, $base, seedFallback: false);
             }
 
             return $this->factory->document(new ClinicianContent($clean), $input->locale, $input->firstName, $input->date);
+        } catch (ConnectionException $exception) {
+            // Classify transport failures without recording exception text or request details.
+            $cause = $exception->getPrevious();
+            $errno = $cause instanceof ConnectException ? ($cause->getHandlerContext()['errno'] ?? null) : null;
+            if ($errno === null && preg_match('/\bcURL error (\d{1,3}):/i', $exception->getMessage(), $match)) {
+                $errno = (int) $match[1];
+            }
+            $reason = match ($errno) {
+                51, 60, 77 => 'provider_tls',
+                28 => 'provider_timeout',
+                default => 'provider_connection',
+            };
+
+            throw $this->failure($reason, $errno === null ? [] : ['curl_errno' => $errno]);
+        } catch (JsonException) {
+            throw $this->failure('provider_output');
         } catch (ClinicianUnavailable $exception) {
             throw $exception;
         } catch (Throwable) {
             // Do not retain HTTP exceptions: they may contain clinician-entered text.
             throw new ClinicianUnavailable;
         }
+    }
+
+    private function failure(string $reason, array $context = []): ClinicianUnavailable
+    {
+        Log::warning('Clinician OpenAI generation failed.', ['reason' => $reason] + $context);
+
+        return new ClinicianUnavailable($reason);
     }
 
     private function requireLeafletText(array $entry): void
@@ -90,7 +122,7 @@ PROMPT],
 
         foreach ($pairs as $pair) {
             if (blank($pair['et']) || blank($pair['en'])) {
-                throw new ClinicianUnavailable('provider_output');
+                throw $this->failure('provider_output');
             }
         }
     }

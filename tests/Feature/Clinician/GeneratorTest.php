@@ -18,6 +18,7 @@ use App\Services\Leaflet\PdfRenderer;
 use App\Support\Settings;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -181,6 +182,40 @@ final class GeneratorTest extends TestCase
         $result = app(ClinicianSafety::class)->sanitize($payload, $base);
 
         $this->assertSame('Use pain relief as prescribed by your doctor.', $result['name']['en']);
+    }
+
+    public function test_provider_failures_are_classified_without_logging_sensitive_details(): void
+    {
+        $input = new ClinicianInput('et', [['baseSlug' => 'tooth-extraction']], 'synthetic private note');
+        $cases = [
+            ['provider_tls', ['curl_errno' => 60], new ConnectionException('cURL error 60: synthetic private note')],
+            ['provider_timeout', ['curl_errno' => 28], new ConnectionException('cURL error 28: synthetic private note')],
+            ['provider_authentication', ['http_status' => 401], Http::response(['error' => ['message' => 'synthetic private note']], 401)],
+            ['provider_credits', ['http_status' => 429], Http::response(['error' => ['code' => 'insufficient_quota', 'message' => 'synthetic private note']], 429)],
+            ['provider_busy', ['http_status' => 429], Http::response(['error' => ['code' => 'rate_limit_exceeded']], 429)],
+            ['provider_output', [], Http::response(['choices' => [['message' => ['content' => 'synthetic private note']]]])],
+        ];
+
+        Log::spy();
+        $response = null;
+        Http::fake(function () use (&$response) {
+            return $response instanceof \Throwable ? throw $response : $response;
+        });
+        foreach ($cases as [$reason, $context, $response]) {
+
+            try {
+                app(OpenAiClinicianGenerator::class)->generate($input);
+                $this->fail('The provider failure must propagate.');
+            } catch (ClinicianUnavailable $exception) {
+                $this->assertSame($reason, $exception->reason);
+                $this->assertNull($exception->getPrevious());
+            }
+
+            Log::shouldHaveReceived('warning')
+                ->with('Clinician OpenAI generation failed.', ['reason' => $reason] + $context)
+                ->once();
+        }
+        Log::shouldHaveReceived('warning')->times(count($cases));
     }
 
     public function test_openai_uses_revised_instructions_and_case_details_for_multiple_procedures(): void
