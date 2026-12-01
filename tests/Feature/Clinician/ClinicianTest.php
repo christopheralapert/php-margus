@@ -14,6 +14,7 @@ use App\Services\Clinician\ClinicianLeafletGenerator;
 use App\Services\Clinician\ProcedureEntry;
 use App\Services\Leaflet\RendersPdf;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -47,6 +48,97 @@ class ClinicianTest extends TestCase
         $this->get('/et/clinician')->assertRedirect('/et/login');
         $this->actingAs(User::factory()->create())->get('/et/clinician')->assertForbidden();
         $this->actingAs($admin)->get('/et/clinician')->assertOk()->assertSee('test-one')->assertSee(__('clinician.disclaimer'));
+    }
+
+    public function test_create_renders_localised_dental_groups_and_fields(): void
+    {
+        config(['clinician.enabled' => true]);
+        $this->actingAs($this->admin());
+
+        foreach ([
+            'et' => ['Koosta patsiendi järelravi voldik', 'Otsi või sisesta protseduur', 'Kirurgia', 'Täidis- ja kroonravi',
+                'Juure- ja igemeravi', 'Proteesid ja muu', 'Hamba number', 'Ravimijuhised arstilt',
+                'Järelkontroll', 'Patsiendipõhised lisajuhised', 'Genereeri AI abil voldik'],
+            'en' => ['Create a patient aftercare leaflet', 'Search or type a procedure', 'Surgery', 'Restorative',
+                'Endodontics & periodontics', 'Prosthetics & other', 'Tooth number', 'Medication instructions from the dentist',
+                'Follow-up appointment', 'Patient-specific instructions', 'Generate leaflet with AI'],
+        ] as $locale => $labels) {
+            $this->get("/{$locale}/clinician")->assertOk()
+                ->assertSee($labels)
+                ->assertSee('role="combobox"', false)
+                ->assertSee('aria-controls="procedure-options"', false)
+                ->assertSee('role="listbox"', false);
+        }
+
+        $this->assertSame(
+            array_keys(Arr::dot(__('clinician', [], 'et'))),
+            array_keys(Arr::dot(__('clinician', [], 'en'))),
+        );
+    }
+
+    public function test_create_restores_entries_and_dental_details_after_validation(): void
+    {
+        config(['clinician.enabled' => true]);
+        $procedure = Procedure::factory()->create();
+        $this->actingAs($this->admin())->from('/en/clinician')->post('/en/clinician/preview', [
+            'entries' => [
+                ['slug' => $procedure->slug, 'note' => 'Check the treated site.'],
+                ['name' => 'Synthetic custom procedure', 'note' => 'Keep this example note.'],
+            ],
+            'dental' => [
+                'teeth' => '19, 36',
+                'location' => 'lower_left',
+                'sutures' => 'dissolvable',
+                'follow_up' => 'Review healing next week.',
+            ],
+            'notes' => 'Bring the printed leaflet.',
+        ])->assertRedirect('/en/clinician')->assertSessionHasErrors('dental.teeth');
+
+        $this->withCookie(config('session.cookie'), session()->getId())
+            ->get('/en/clinician')->assertOk()
+            ->assertSee([$procedure->slug, 'Check the treated site.', 'Synthetic custom procedure', 'Keep this example note.'])
+            ->assertSee('value="19, 36"', false)
+            ->assertSee('value="lower_left" selected', false)
+            ->assertSee('value="dissolvable" checked', false)
+            ->assertSee(['Review healing next week.', 'Bring the printed leaflet.', __('clinician.validation.teeth', [], 'en')])
+            ->assertSee('aria-describedby="dental-teeth-hint dental-teeth-error"', false);
+    }
+
+    public function test_review_actions_follow_approval_and_regenerate_keeps_previous_input(): void
+    {
+        config(['clinician.enabled' => true, 'app.demo_mode' => true]);
+        $this->actingAs($this->admin())->post('/en/clinician/preview', [
+            'submission' => (string) Str::uuid(),
+            'entries' => [['name' => 'Synthetic custom procedure', 'note' => 'Check healing.']],
+            'dental' => ['teeth' => '36', 'anaesthesia' => 'local'],
+            'notes' => 'Bring the leaflet to the review.',
+            'circumstances' => 'Prefers short written instructions.',
+        ])->assertRedirect('/en/clinician/review');
+
+        $review = $this->get('/en/clinician/review')->assertOk()
+            ->assertSeeInOrder(['1. Enter', '2. Review', '3. Approve', '4. Download', 'Check before approving'])
+            ->assertSee(['Bring the leaflet to the review.', 'Save changes', 'Approve leaflet', 'Regenerate'])
+            ->assertDontSee(['Download PDF (A5)', 'Download PDF (trifold)', __('wizard.draft', [], 'en')]);
+        $this->assertMatchesRegularExpression('/<a href="[^"]+\/en\/clinician"[^>]*>Regenerate<\/a>/', $review->getContent());
+
+        $this->get('/en/clinician')->assertOk()
+            ->assertSee(['Synthetic custom procedure', 'Check healing.', 'Bring the leaflet to the review.', 'Prefers short written instructions.'])
+            ->assertSee('value="36"', false)
+            ->assertSee('value="local" checked', false);
+
+        $token = session('clinician.token');
+        $this->post('/en/clinician/approve', ['token' => $token])->assertRedirect('/en/clinician/review');
+        $this->get('/en/clinician/review')->assertOk()
+            ->assertSee(['This version is approved.', 'Download PDF (A5)', 'Download PDF (trifold)', 'Save changes'])
+            ->assertDontSee('Approve leaflet');
+
+        $this->post('/en/clinician/review', [
+            'token' => $token,
+            'edits' => [['procedure_summary' => 'Updated recovery summary.']],
+        ])->assertRedirect('/en/clinician/review');
+        $this->get('/en/clinician/review')->assertOk()
+            ->assertSee(['Updated recovery summary.', 'Approve leaflet'])
+            ->assertDontSee(['This version is approved.', 'Download PDF (A5)', 'Download PDF (trifold)']);
     }
 
     public function test_preview_validation_and_draft(): void

@@ -1,27 +1,146 @@
-export default (initial = [], procedures = [], notes = {}, removeLabel = '') => ({
-    selected: initial,
-    procedures,
-    notes,
-    removeLabel,
-    choice: '',
+export default ({ entries, catalogue, shortcuts, dental, dentalErrors, searchUrl, labels }) => ({
+    entries: entries.map((entry, id) => ({
+        ...entry,
+        id,
+        fields: shortcuts.find((shortcut) => entry.slug
+            ? shortcut.slug === entry.slug
+            : !shortcut.slug && shortcut.name === entry.name)?.fields ?? ['teeth', 'anaesthesia'],
+    })),
+    catalogue,
+    nextId: entries.length,
+    query: '',
+    options: [],
+    active: -1,
+    searchOpen: false,
+    searchState: '',
+    searchTimer: null,
+    searchRequest: null,
+    selectionMessage: '',
+    showAll: false,
     submitting: false,
+
+    init() {
+        this.showAll = Object.entries(dental).some(([field, value]) => value && !this.relevant(field));
+    },
+    get atLimit() {
+        return this.entries.length >= 6;
+    },
+    get canSubmit() {
+        return this.entries.length > 0 && this.entries.length <= 6 && !this.submitting;
+    },
+    get typedName() {
+        return this.query.trim();
+    },
+    get suggestionsVisible() {
+        return this.searchOpen && this.options.length > 0;
+    },
+    relevant(field) {
+        return this.entries.some((entry) => entry.fields.includes(field));
+    },
+    showField(field) {
+        return this.showAll || dentalErrors.includes(field) || this.relevant(field);
+    },
+    selectedIndex(candidate) {
+        return this.entries.findIndex((entry) => candidate.slug
+            ? entry.slug === candidate.slug
+            : !entry.slug && entry.name?.toLowerCase() === candidate.name.toLowerCase());
+    },
+    toggleShortcut(shortcut) {
+        const index = this.selectedIndex(shortcut);
+        if (index >= 0) {
+            this.remove(index);
+        } else {
+            this.add(shortcut, shortcut.fields);
+        }
+    },
+    add(candidate, fields = ['teeth', 'anaesthesia']) {
+        if (this.atLimit || this.selectedIndex(candidate) >= 0) {
+            this.selectionMessage = this.atLimit ? labels.limit : labels.selected;
+            return false;
+        }
+        this.entries.push({
+            slug: candidate.slug,
+            name: candidate.name,
+            note: '',
+            fields,
+            id: this.nextId++,
+        });
+        this.selectionMessage = '';
+        return true;
+    },
+    remove(index) {
+        this.entries.splice(index, 1);
+        this.selectionMessage = '';
+    },
+    addFromInput() {
+        if (this.typedName.length < 2) return;
+
+        const match = this.options[this.active] ?? this.catalogue.find(
+            (procedure) => procedure.name.toLowerCase() === this.typedName.toLowerCase(),
+        );
+
+        if (this.add(match ?? { name: this.typedName })) this.queueSearch('');
+        this.$refs.search.focus();
+    },
+    chooseOption(option) {
+        if (this.add(option)) this.queueSearch('');
+        this.$refs.search.focus();
+    },
+    queueSearch(value) {
+        this.query = value;
+        this.active = -1;
+        this.options = [];
+        this.selectionMessage = '';
+        this.searchOpen = !!this.typedName;
+        this.searchState = '';
+        clearTimeout(this.searchTimer);
+        this.searchRequest?.abort();
+
+        if (this.typedName) {
+            this.searchState = 'loading';
+            this.searchTimer = setTimeout(() => this.search(this.typedName), 250);
+        }
+    },
+    async search(query) {
+        const request = new AbortController();
+        this.searchRequest = request;
+        const url = new URL(searchUrl, window.location.href);
+        url.searchParams.set('q', query);
+
+        try {
+            const response = await fetch(url, {
+                headers: { Accept: 'application/json' },
+                signal: request.signal,
+            });
+            if (!response.ok) throw new Error();
+            const results = await response.json();
+            if (request.signal.aborted) return;
+            this.options = results;
+            this.searchState = results.length ? '' : 'empty';
+        } catch {
+            if (!request.signal.aborted) this.searchState = 'error';
+        }
+    },
+    moveOption(event, direction) {
+        if (event.isComposing || !this.options.length) return;
+        event.preventDefault();
+        this.searchOpen = true;
+        const last = this.options.length - 1;
+        this.active = this.active < 0
+            ? (direction === 1 ? 0 : last)
+            : Math.max(0, Math.min(last, this.active + direction));
+        this.$nextTick(() => document.getElementById('procedure-option-' + this.active)
+            ?.scrollIntoView({ block: 'nearest' }));
+    },
+    closeOptions() {
+        this.searchOpen = false;
+        this.active = -1;
+    },
     startSubmission(event) {
-        if (this.submitting) {
+        if (!this.canSubmit) {
             event.preventDefault();
             return;
         }
         this.submitting = true;
-    },
-    canAdd(slug) {
-        return !!slug && !this.selected.includes(slug) && this.selected.length < 5;
-    },
-    add(slug) {
-        if (this.canAdd(slug)) this.selected.push(slug);
-    },
-    remove(slug) {
-        this.selected = this.selected.filter((item) => item !== slug);
-    },
-    nameFor(slug) {
-        return this.procedures.find((item) => item.slug === slug)?.name ?? slug;
     },
 });
