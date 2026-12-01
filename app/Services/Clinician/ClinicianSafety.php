@@ -5,6 +5,7 @@ namespace App\Services\Clinician;
 use App\Enums\AdviceSection;
 use App\Enums\TimelinePhase;
 use App\Models\Procedure;
+use App\Support\Sentences;
 
 final class ClinicianSafety
 {
@@ -17,7 +18,11 @@ final class ClinicianSafety
         'en' => '/\bas\s+(?:prescribed|directed\s+by\s+(?:your|the)\s+(?:doctor|dentist))\b/iu',
     ];
 
-    private const PAIN_RELIEF = '/valuvaigist|pain\s*killer|pain\s+relief/iu';
+    private const PAIN_RELIEF = '/valuvaigist|pain[\s-]*killer|pain\s+relief|analge[es]/iu';
+
+    private const MEDICATION = '/\b(?:ravim(?:[iet]\p{L}*)?|(?:valu|antibiootikumi)?tablett\p{L}*|medicines?|medications?|drugs?|tablets?|pills?|antibioti\p{L}*|ibuprofe[en]\p{L}*|paracetamol\p{L}*|acetaminophen|aspiri\p{L}*)\b/iu';
+
+    private const AS_NEEDED = '/\b(?:as[\s-]+needed|when\s+needed|vajadusel|vastavalt\s+vajadusele)\b/iu';
 
     private const PRESCRIBER = '/arst|doctor|dentist|ettekirjut|määra|prescri|direct/iu';
 
@@ -36,8 +41,9 @@ final class ClinicianSafety
             $fallback = $base?->timelineSteps->first(fn ($step) => $step->phase === $phase);
             $step = ['phase' => $phase->value];
             foreach (['marker', 'title', 'body'] as $field) {
-                $step[$field] = $this->translation($generated[$field] ?? [], $fallback?->getTranslations($field) ?? $base?->getTranslations('summary'), $field === 'body' ? 1000 : 180, $displayLocale);
+                $step[$field] = $this->translation($generated[$field] ?? [], $fallback?->getTranslations($field) ?? $base?->getTranslations('summary'), $field === 'body' ? 1000 : 180, $displayLocale, timelineBody: $field === 'body');
             }
+            $step['short'] = $this->shortTranslations($generated['short'] ?? null, $displayLocale);
             $result['timeline'][] = $step;
         }
         $required = $this->requiredAdvice($displayLocale);
@@ -54,11 +60,11 @@ final class ClinicianSafety
                     continue;
                 }
                 $original = $displayLocale === null ? $item : $this->sameText($item['text']);
-                $text = $this->translation($displayLocale === null ? $item : $item['text'], $translations, 1000, $displayLocale);
-                if ($section === AdviceSection::Pain && (
-                    $this->isPainParaphrase($text[$displayLocale ?? 'et'], $displayLocale ?? 'et') ||
-                    ($displayLocale === null && $this->isPainParaphrase($text['en'], 'en'))
-                )) {
+                if ($this->hasUnsafeAdvice($original, $displayLocale)) {
+                    continue;
+                }
+                $text = $this->translation($original, $translations, 1000, $displayLocale);
+                if ($this->hasUnsafeAdvice($text, $displayLocale)) {
                     continue;
                 }
                 if ($section === AdviceSection::RedFlag && $text + ['merge_key' => self::EMERGENCY['merge_key']] === $emergency) {
@@ -75,7 +81,7 @@ final class ClinicianSafety
             }
             if ($section === AdviceSection::Pain) {
                 $result['advice']['pain'][] = $required['pain'][0];
-            } elseif ($seedFallback && $base !== null && $result['advice'][$section->value] === []) {
+            } elseif ($seedFallback && $base !== null && $result['advice'][$section->value] === [] && ! $this->hasUnsafeAdvice($translations, $displayLocale)) {
                 $result['advice'][$section->value][] = $this->translation([], $translations, 1000, $displayLocale) + ['merge_key' => null];
             }
         }
@@ -89,10 +95,48 @@ final class ClinicianSafety
         return preg_match(self::DOSE, $text) === 1;
     }
 
-    private function isPainParaphrase(string $text, string $locale): bool
+    public function isAsNeededMedication(string $text): bool
     {
-        return preg_match(self::PRESCRIPTION_ADVICE[$locale], $text)
+        return preg_match(self::AS_NEEDED, $text) && (preg_match(self::PAIN_RELIEF, $text) || preg_match(self::MEDICATION, $text));
+    }
+
+    public function isUnsafeAdvice(string $text, string $locale): bool
+    {
+        return $this->containsDose($text)
+            || $this->isAsNeededMedication($text)
+            || preg_match(self::PRESCRIPTION_ADVICE[$locale], $text)
             || (preg_match(self::PAIN_RELIEF, $text) && preg_match(self::PRESCRIBER, $text));
+    }
+
+    public function isValidShort(string $text, string $locale): bool
+    {
+        return mb_strlen($text) <= ClinicianContent::SHORT_LIMIT
+            && Sentences::isComplete($text)
+            && count(Sentences::split($text, $locale)) === 1
+            && ! $this->isUnsafeAdvice($text, $locale);
+    }
+
+    private function hasUnsafeAdvice(array $translations, ?string $displayLocale): bool
+    {
+        foreach ($displayLocale === null ? ['et', 'en'] : [$displayLocale] as $locale) {
+            if (is_string($translations[$locale] ?? null) && $this->isUnsafeAdvice($translations[$locale], $locale)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function shortTranslations(mixed $value, ?string $displayLocale): array
+    {
+        $result = [];
+        foreach ($displayLocale === null ? ['et', 'en'] : [$displayLocale] as $locale) {
+            $original = is_string($value) ? $value : ($value[$locale] ?? null);
+            $text = is_string($original) ? trim($original) : '';
+            $result[$locale] = $this->isValidShort($text, $locale) ? $text : '';
+        }
+
+        return $displayLocale === null ? $result : $this->sameText($result[$displayLocale]);
     }
 
     public function isRequiredAdvice(string $text, string $locale): bool
@@ -113,7 +157,7 @@ final class ClinicianSafety
         return ['et' => $text, 'en' => $text];
     }
 
-    private function translation(mixed $value, ?array $fallback, int $limit, ?string $displayLocale): array
+    private function translation(mixed $value, ?array $fallback, int $limit, ?string $displayLocale, bool $timelineBody = false): array
     {
         $result = [];
         foreach ($displayLocale === null ? ['et', 'en'] : [$displayLocale] as $locale) {
@@ -125,14 +169,35 @@ final class ClinicianSafety
                 }
                 $text = trim((string) ($fallback[$locale] ?? ''));
             }
-            if ($text === '' || preg_match(self::DOSE, $text)) {
-                $text = self::PAIN[$locale];
+            $clean = $this->filterSentences($text, $locale, $timelineBody);
+            if ($clean === '' && ! $timelineBody && $displayLocale === null && $this->containsDose($text)) {
+                $clean = $this->filterSentences(trim((string) ($fallback[$locale] ?? '')), $locale, false);
             }
-            $text = mb_substr($text, 0, $limit);
+            $text = trim(mb_substr($clean, 0, $limit));
             // Truncation may create a new word boundary after a dose unit.
-            $result[$locale] = preg_match(self::DOSE, $text) ? self::PAIN[$locale] : $text;
+            if ($text !== $clean) {
+                $text = $this->filterSentences($text, $locale, $timelineBody);
+            }
+            if ($text === '') {
+                throw new ClinicianUnavailable('provider_output');
+            }
+            $result[$locale] = $text;
         }
 
         return $displayLocale === null ? $result : $this->sameText($result[$displayLocale]);
+    }
+
+    private function filterSentences(string $text, string $locale, bool $timelineBody): string
+    {
+        $unsafe = fn (string $sentence): bool => $timelineBody
+            ? $this->isUnsafeAdvice($sentence, $locale)
+            : $this->containsDose($sentence) || $this->isAsNeededMedication($sentence);
+        if (! $unsafe($text)) {
+            return $text;
+        }
+        $sentences = Sentences::split($text, $locale);
+        $safe = array_filter($sentences, fn (string $sentence): bool => ! $unsafe($sentence));
+
+        return count($safe) === count($sentences) ? $text : implode(' ', $safe);
     }
 }

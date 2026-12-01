@@ -7,7 +7,6 @@ use App\Enums\ProcedureStatus;
 use App\Models\AdviceItem;
 use App\Models\Category;
 use App\Models\Procedure;
-use App\Models\TimelineStep;
 use App\Services\Chat\PiiScrubber;
 use App\Services\Leaflet\LeafletDocument;
 use App\Services\Leaflet\SharedAdvice;
@@ -59,7 +58,7 @@ final class VirtualProcedureFactory
         $procedure->setRelation('category', $base->category);
         $steps = [];
         foreach ($content['timeline'] as $i => $step) {
-            $model = new TimelineStep($step + ['sort' => $i]);
+            $model = new ClinicianTimelineStep($step + ['sort' => $i]);
             $model->id = -(($index + 1) * 1000 + $i + 1);
             $steps[] = $model;
         }

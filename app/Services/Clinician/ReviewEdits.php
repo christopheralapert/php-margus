@@ -20,7 +20,7 @@ final class ReviewEdits
                 $fields["procedure_{$field}"] = [$procedure, $field, __('clinician.field_'.$field)];
             }
             foreach ($procedure->timelineSteps as $j => $step) {
-                foreach (['marker', 'title', 'body'] as $field) {
+                foreach (['marker', 'title', 'body', 'short'] as $field) {
                     $fields["timeline_{$j}_{$field}"] = [$step, $field, __('clinician.field_'.$field, ['number' => $j + 1])];
                 }
             }
@@ -49,8 +49,14 @@ final class ReviewEdits
                 if ($value === '' && in_array($field, ['name', 'marker', 'title', 'body'], true) && filled($doc->text($model, $field))) {
                     throw ValidationException::withMessages(['edits' => __('clinician.required_edit')]);
                 }
-                if ($value === $doc->text($model, $field)) {
+                if ($value === $doc->text($model, $field, useFallbackLocale: $field !== 'short')) {
                     continue;
+                }
+                if ($field === 'short' && filled($value) && ! $this->safety->isValidShort($value, $doc->locale)) {
+                    throw ValidationException::withMessages(["edits.$i.$key" => __('clinician.invalid_short', ['max' => ClinicianContent::SHORT_LIMIT])]);
+                }
+                if ($this->safety->isAsNeededMedication($value) || (in_array($field, ['text', 'body'], true) && $this->safety->isUnsafeAdvice($value, $doc->locale))) {
+                    throw ValidationException::withMessages(["edits.$i.$key" => __('clinician.invalid_medication_advice')]);
                 }
                 if ($this->safety->containsDose($value) || (in_array($field, ['name', 'marker', 'title'], true) && mb_strlen($value) > 180)) {
                     throw ValidationException::withMessages(['edits' => __('clinician.invalid_edit')]);

@@ -120,6 +120,21 @@ class PdfSamplesTest extends TestCase
                 }
             } else {
                 $this->assertSame(str_contains($all, '…'), str_contains($all, $t('pdf.full_a5_guide')), $name);
+                if (str_starts_with($name, 'h-')) {
+                    $iudShort = $doc->locale === 'et' ? 'Võib esineda kergeid krampe ja määrimist.' : 'Mild cramps and spotting may occur.';
+                    $this->assertStringContainsString($this->compact($iudShort), $compact, $name);
+                    foreach ($doc->sections as ['procedure' => $procedure]) {
+                        foreach ($procedure->timelineSteps as $step) {
+                            $short = $doc->text($step, 'short');
+                            $this->assertNotEmpty($short, $name);
+                            $this->assertStringContainsString($this->compact($step->phase->pdfLabel($doc->locale).' · '.$short), $compact, $name);
+                        }
+                    }
+                    foreach (TimelinePhase::cases() as $phase) {
+                        $label = preg_quote($phase->pdfLabel($doc->locale), '/');
+                        $this->assertDoesNotMatchRegularExpression("/^\h*{$label}\h*·[^\r\n]*…/mu", $raw, $name);
+                    }
+                }
             }
             $pageText = explode("\f", rtrim($raw, "\r\n\f"));
             $this->assertCount($pages, $pageText, $name);
@@ -158,6 +173,9 @@ class PdfSamplesTest extends TestCase
     {
         $this->seed();
         $sample = collect(app(ClinicianSamples::class)->documents())->get('h-six-procedures-en');
+        $step = $sample->sections[0]['procedure']->timelineSteps->first();
+        $step->forgetTranslation('short', 'en');
+        $step->setTranslation('body', 'en', 'Rest your jaw today. This second sentence belongs in the full guide.');
         $instructions = array_map(fn (int $entry): array => [
             'label' => $sample->text($sample->sections[$entry - 1]['procedure'], 'name'),
             'text' => trim(str_repeat("Synthetic instruction for entry $entry. ", 8))." End of entry $entry.",
@@ -174,6 +192,9 @@ class PdfSamplesTest extends TestCase
         $renderer = app(PdfRenderer::class);
         $pdf = $renderer->render($doc, format: LeafletFormat::Trifold);
         $this->assertSame(2, $renderer->createMpdf()->setSourceFile(StreamReader::createByString($pdf)));
+        $inside = $this->compact($this->extract($pdf, ['-raw', '-f', '2', '-l', '2']));
+        $this->assertStringContainsString($this->compact($step->phase->pdfLabel('en').' · Rest your jaw today.'), $inside);
+        $this->assertStringNotContainsString($this->compact('This second sentence'), $inside);
         $outside = $this->compact($this->extract($pdf, ['-raw', '-f', '1', '-l', '1']));
         foreach ([...$warnings, ...array_column($instructions, 'text')] as $text) {
             $this->assertStringContainsString($this->compact($text), $outside);

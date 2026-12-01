@@ -7,6 +7,8 @@ use App\Enums\TimelinePhase;
 
 final readonly class ClinicianContent
 {
+    public const SHORT_LIMIT = 60;
+
     /**
      * @param  array<string, mixed>  $procedure
      * @param  list<string>  $reviewFlags
@@ -23,7 +25,7 @@ final readonly class ClinicianContent
         foreach (AdviceSection::cases() as $section) {
             $advice[$section->value] = ['type' => 'array', 'items' => $item];
         }
-        $step = $object(['phase' => ['type' => 'string', 'enum' => array_column(TimelinePhase::cases(), 'value')], 'marker' => $string, 'title' => $string, 'body' => $string]);
+        $step = $object(['phase' => ['type' => 'string', 'enum' => array_column(TimelinePhase::cases(), 'value')], 'marker' => $string, 'title' => $string, 'body' => $string, 'short' => ['type' => ['string', 'null']]]);
         $procedure = $object(['ref' => $string, 'name' => $string, 'summary' => $string, 'follow_up' => $string, 'keywords' => $string, 'timeline' => ['type' => 'array', 'items' => $step, 'minItems' => 4, 'maxItems' => 4], 'advice' => $object($advice)]);
 
         return $object([

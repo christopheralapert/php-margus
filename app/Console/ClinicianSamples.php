@@ -83,6 +83,7 @@ final class ClinicianSamples
                 'marker' => $six ? ['et' => (string) ($step + 1), 'en' => (string) ($step + 1)] : $this->translation("markers.$step"),
                 'title' => $this->translation("$key.steps.$step.0"),
                 'body' => $this->translation("$key.steps.$step.1"),
+                'short' => $this->translation("$key.steps.$step.2", "$key.steps.$step.1"),
             ];
         }
         $advice = array_fill_keys(array_column(AdviceSection::cases(), 'value'), []);
@@ -116,14 +117,23 @@ final class ClinicianSamples
     private function catalogueContent(Procedure $base): array
     {
         return [
-            'timeline' => $base->timelineSteps->map(fn ($step) => ['phase' => $step->phase->value])->all(),
+            'timeline' => $base->timelineSteps->values()->map(fn ($step, int $index) => [
+                'phase' => $step->phase->value,
+                'short' => $this->translation("iud.short.$index"),
+            ])->all(),
             'advice' => $base->adviceItems->groupBy('section.value')->map(fn ($items) => $items
                 ->map(fn ($item) => $item->getTranslations('text') + ['merge_key' => $item->merge_key])->all())->all(),
         ];
     }
 
-    private function translation(string $key): array
+    private function translation(string $key, ?string $fallback = null): array
     {
-        return ['et' => __("clinician_samples.$key", [], 'et'), 'en' => __("clinician_samples.$key", [], 'en')];
+        $translate = function (string $locale) use ($key, $fallback): string {
+            $text = __("clinician_samples.$key", [], $locale);
+
+            return $text === "clinician_samples.$key" && $fallback !== null ? __("clinician_samples.$fallback", [], $locale) : $text;
+        };
+
+        return ['et' => $translate('et'), 'en' => $translate('en')];
     }
 }

@@ -64,6 +64,7 @@ final class GeneratorTest extends TestCase
             $procedure[$field] = $procedure[$field][$locale];
         }
         foreach ($procedure['timeline'] as &$step) {
+            $step['short'] = null;
             foreach (['marker', 'title', 'body'] as $field) {
                 $step[$field] = $step[$field][$locale];
             }
@@ -142,6 +143,52 @@ final class GeneratorTest extends TestCase
 
         $input['advice']['pain'][] = $other;
         $this->assertSame([$other, ...$safety->requiredAdvice()['pain']], $safety->sanitize($input, null)['advice']['pain']);
+    }
+
+    public static function medicationWording(): array
+    {
+        return [
+            'Estonian' => ['et', 'Võta vajadusel valuvaigistit vastavalt arsti juhistele.', 'Ära võta ravimit vastavalt vajadusele.', 'Kasuta ravimit vastavalt arsti juhistele.', 'Puhka vajadusel.', 'Harja õrnalt.'],
+            'English' => ['en', 'Take painkillers as needed.', 'Do not take the medicine when needed.', 'Use pain relief as directed by your dentist.', 'Rest as needed.', 'Brush gently.'],
+        ];
+    }
+
+    #[DataProvider('medicationWording')]
+    public function test_safety_filters_medication_across_advice_and_timeline(string $locale, string $do, string $dont, string $prescription, string $before, string $after): void
+    {
+        $input = $this->providerProcedure($locale);
+        foreach (AdviceSection::cases() as $section) {
+            $unsafe = match ($section) {
+                AdviceSection::Do => $do,
+                AdviceSection::Dont => $dont,
+                default => $prescription,
+            };
+            $input['advice'][$section->value] = [['text' => $unsafe, 'merge_key' => null]];
+        }
+        $input['timeline'][0]['body'] = "$before $prescription $do $after";
+        $input['timeline'][0]['short'] = $do;
+        $input['timeline'][1]['short'] = "$before $after";
+        $input['timeline'][2]['short'] = $after;
+        $input['summary'] = "$before $do";
+        $safety = app(ClinicianSafety::class);
+        $result = $safety->sanitize($input, null, seedFallback: false, displayLocale: $locale);
+
+        foreach (AdviceSection::cases() as $section) {
+            $this->assertSame($safety->requiredAdvice($locale)[$section->value] ?? [], $result['advice'][$section->value]);
+        }
+        $this->assertSame("$before $after", $result['timeline'][0]['body'][$locale]);
+        $this->assertSame('', $result['timeline'][0]['short'][$locale]);
+        $this->assertSame('', $result['timeline'][1]['short'][$locale]);
+        $this->assertSame($after, $result['timeline'][2]['short'][$locale]);
+        $this->assertSame($before, $result['summary'][$locale]);
+
+        $input['timeline'][0]['body'] = $do;
+        try {
+            $safety->sanitize($input, Procedure::where('slug', 'tooth-extraction')->firstOrFail(), seedFallback: false, displayLocale: $locale);
+            $this->fail('Expected an empty timeline body to fail generation.');
+        } catch (ClinicianUnavailable $exception) {
+            $this->assertSame('provider_output', $exception->getMessage());
+        }
     }
 
     public static function previewTimeouts(): array
@@ -280,12 +327,12 @@ final class GeneratorTest extends TestCase
     public function test_single_locale_safety_sentences_and_dose_replacements_fill_both_translations(): void
     {
         $input = $this->providerProcedure('et');
-        $input['summary'] = 'Sünteetiline annus 20 mg.';
+        $input['summary'] = 'Puhka täna. Sünteetiline annus 20 mg.';
         $input['advice']['pain'] = [['text' => 'Võta ravimit nagu arst on määranud.', 'merge_key' => null]];
         $input['advice']['red_flag'] = [];
         $result = app(ClinicianSafety::class)->sanitize($input, null, seedFallback: false, displayLocale: 'et');
         $pain = 'Kasuta valuvaigistit nii, nagu arst on määranud.';
-        $this->assertSame(['et' => $pain, 'en' => $pain], $result['summary']);
+        $this->assertSame(['et' => 'Puhka täna.', 'en' => 'Puhka täna.'], $result['summary']);
         $this->assertSame([['et' => $pain, 'en' => $pain, 'merge_key' => null]], $result['advice']['pain']);
         $this->assertStringContainsString('helista 112', $result['advice']['red_flag'][0]['et']);
         $this->assertSame($result['advice']['red_flag'][0]['et'], $result['advice']['red_flag'][0]['en']);
@@ -343,9 +390,9 @@ final class GeneratorTest extends TestCase
         $payload = $this->generated();
         // The untrimmed suffix is not a unit, but the first 180 characters are.
         $payload['name']['en'] = str_repeat('x', 175).' 5 mgg';
-        $result = app(ClinicianSafety::class)->sanitize($payload, $base);
-
-        $this->assertSame('Use pain relief as prescribed by your doctor.', $result['name']['en']);
+        $this->expectException(ClinicianUnavailable::class);
+        $this->expectExceptionMessage('provider_output');
+        app(ClinicianSafety::class)->sanitize($payload, $base);
     }
 
     public function test_provider_failures_are_classified_without_logging_sensitive_details(): void
@@ -430,6 +477,7 @@ final class GeneratorTest extends TestCase
         config(['clinician.enabled' => true, 'clinician.provider' => 'openai']);
         $catalogue = Procedure::factory()->withContent()->create();
         $fixture = $this->providerProcedure(base: $catalogue);
+        $fixture['timeline'][0]['short'] = 'Rest today.';
         $fixture['advice']['dont'] = [[
             'text' => 'Avoid rinsing for the first 24 hours.',
             'merge_key' => 'dental.no_rinse_24h',
@@ -441,7 +489,8 @@ final class GeneratorTest extends TestCase
             $user = $request['messages'][1]['content'];
             $this->assertStringContainsString('informal singular sina-form', $system);
             $this->assertStringContainsString('such as "teie" or imperatives such as "Hoidke"', $system);
-            $this->assertStringContainsString('use painkillers only as prescribed by the doctor. Never suggest taking them "as needed" ("vajadusel")', $system);
+            $this->assertStringContainsString('Mention medicines and painkillers only in the pain section', $system);
+            $this->assertStringContainsString('a complete short version for the printed summary', $system);
             $this->assertStringNotContainsString($injection, $system);
             $this->assertStringNotContainsString('Privatepatient', $user);
             $case = json_decode($user, true, flags: JSON_THROW_ON_ERROR);
@@ -495,8 +544,15 @@ final class GeneratorTest extends TestCase
             && $doc->reviewFlags === [$flag, 'Confirm the follow-up plan.', 'Custom procedure “Root canal treatment” — check the content carefully']);
         $this->assertDatabaseCount('procedures', $procedureCount);
         $customFlag = 'Custom procedure “Root canal treatment” — check the content carefully';
-        $this->get('/en/clinician/review')->assertOk()->assertSee($flag)->assertSee($customFlag);
+        $this->get('/en/clinician/review')->assertOk()->assertSee($flag)->assertSee($customFlag)
+            ->assertSee('Short version')->assertSee('Rest today.');
 
+        $token = session('clinician.token');
+        $this->post('/en/clinician/review', ['token' => $token, 'edits' => [['timeline_0_short' => 'Rest today. Sleep tonight.']]])
+            ->assertSessionHasErrors('edits.0.timeline_0_short');
+        $this->post('/en/clinician/review', ['token' => $token, 'edits' => [['timeline_0_short' => 'Rest this afternoon.']]])
+            ->assertRedirect('/en/clinician/review');
+        $this->get('/en/clinician/review')->assertOk()->assertSee('Rest this afternoon.');
         $token = session('clinician.token');
         $this->post('/en/clinician/approve', compact('token'))->assertRedirect('/en/clinician/review');
         foreach (LeafletFormat::cases() as $format) {

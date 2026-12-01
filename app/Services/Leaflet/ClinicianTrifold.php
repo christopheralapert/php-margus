@@ -3,6 +3,7 @@
 namespace App\Services\Leaflet;
 
 use App\Services\Clinician\ClinicianSafety;
+use App\Support\Sentences;
 use App\Support\Settings;
 use Mpdf\HTMLParserMode;
 use Mpdf\Mpdf;
@@ -59,16 +60,23 @@ final class ClinicianTrifold
         $measure = $this->renderer->createMpdf();
         $measure->SetFont(PdfRenderer::DEFAULT_FONT, '', $size);
 
-        $prepareTimeline = function (array $groups, int $width) use ($measure, &$shortened): array {
+        $prepareTimeline = function (array $groups, int $width) use ($doc, $measure, &$shortened): array {
             foreach ($groups as $index => $group) {
-                $groups[$index] = $group->map(function (array $block) use ($measure, $width, &$shortened): array {
+                $groups[$index] = $group->map(function (array $block) use ($doc, $measure, $width, &$shortened): array {
                     if (isset($block['summary'])) {
                         $block['summary'] = $this->shorten($measure, $block['summary'], $width - 3, 2, $shortened);
+                    } elseif (filled($block['short'])) {
+                        $block['text'] = $block['short'];
                     } else {
+                        $sentences = array_filter(Sentences::split($block['text'], $doc->locale), Sentences::isComplete(...));
+                        $firstSentence = reset($sentences) ?: $block['text'];
                         $measure->SetFont('', 'B');
                         $labelWidth = $measure->GetStringWidth($block['label'].' · ');
                         $measure->SetFont('', '');
-                        $block['text'] = $this->shorten($measure, $block['text'], $width - 3 - $labelWidth, 1, $shortened);
+                        $available = $width - 3 - $labelWidth;
+                        $block['text'] = $measure->GetStringWidth($firstSentence) <= $available
+                            ? $firstSentence
+                            : $this->shorten($measure, $firstSentence, $available, 1, $shortened);
                     }
 
                     return $block;

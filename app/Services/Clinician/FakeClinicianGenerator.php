@@ -20,6 +20,7 @@ final class FakeClinicianGenerator implements ClinicianLeafletGenerator
         foreach ($this->factory->catalogue($input) as $i => $base) {
             if ($base !== null) {
                 $base->status = ProcedureStatus::Draft;
+                $base->setRelation('timelineSteps', $base->timelineSteps->map(fn ($step) => (new ClinicianTimelineStep)->setRawAttributes($step->getAttributes())));
                 $sections[] = ['procedure' => $base, 'theme' => new ThemeColor($base->themeColor())];
 
                 continue;

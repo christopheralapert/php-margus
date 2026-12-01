@@ -3,6 +3,7 @@
 namespace App\Services\Leaflet;
 
 use App\Enums\AdviceSection;
+use App\Services\Clinician\ClinicianTimelineStep;
 use App\Support\Settings;
 use Mpdf\HTMLParserMode;
 use Mpdf\Mpdf;
@@ -201,7 +202,11 @@ final class TrifoldRenderer
                 $panels['timeline'][] = ['theme' => $theme, 'group' => $procedure->id, 'heading' => $doc->text($procedure, 'name'), 'summary' => $doc->text($procedure, 'summary')];
             }
             foreach ($procedure->timelineSteps as $index => $step) {
-                $panels['timeline'][] = ['theme' => $theme, 'number' => $index + 1, 'title' => $doc->text($step, 'title'), 'group' => $procedure->id, 'heading' => $doc->text($procedure, 'name'), 'label' => $step->phase->pdfLabel($doc->locale), 'text' => $doc->text($step, 'body')];
+                $panels['timeline'][] = [
+                    'theme' => $theme, 'number' => $index + 1, 'title' => $doc->text($step, 'title'), 'group' => $procedure->id,
+                    'heading' => $doc->text($procedure, 'name'), 'label' => $step->phase->pdfLabel($doc->locale), 'text' => $doc->text($step, 'body'),
+                    'short' => $step instanceof ClinicianTimelineStep ? $doc->text($step, 'short', useFallbackLocale: false) : null,
+                ];
             }
         }
         foreach (['do', 'dont'] as $section) {

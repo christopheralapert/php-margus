@@ -88,9 +88,9 @@
                             @php($errorKey = "edits.$index.$key")
                             <div>
                                 <label for="edit-{{ $index }}-{{ $key }}" class="block font-semibold">{{ $label }}</label>
-                                <textarea id="edit-{{ $index }}-{{ $key }}" name="edits[{{ $index }}][{{ $key }}]" rows="2" maxlength="{{ in_array($field, ['name', 'marker', 'title'], true) ? 180 : 1000 }}"
+                                <textarea id="edit-{{ $index }}-{{ $key }}" name="edits[{{ $index }}][{{ $key }}]" rows="2" maxlength="{{ match ($field) { 'short' => \App\Services\Clinician\ClinicianContent::SHORT_LIMIT, 'name', 'marker', 'title' => 180, default => 1000 } }}"
                                     @if ($errors->has($errorKey)) aria-invalid="true" aria-describedby="{{ str_replace('.', '-', $errorKey) }}-error" @endif
-                                    class="mt-1 min-h-11 w-full rounded-xl border-slate-400">{{ $editValue($errorKey, $doc->text($model, $field)) }}</textarea>
+                                    class="mt-1 min-h-11 w-full rounded-xl border-slate-400">{{ $editValue($errorKey, $doc->text($model, $field, useFallbackLocale: $field !== 'short')) }}</textarea>
                                 <x-clinician-field-error :field="$errorKey" />
                             </div>
                         @endforeach

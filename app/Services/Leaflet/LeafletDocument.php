@@ -69,9 +69,9 @@ final readonly class LeafletDocument
         return ! config('app.demo_mode') && $this->hasDraft() && ($this->forceDraftMarks || config('leaflet.show_draft_marks'));
     }
 
-    public function text(?Model $model, string $field): ?string
+    public function text(?Model $model, string $field, bool $useFallbackLocale = true): ?string
     {
-        return $model === null ? null : self::displayText($model->getTranslation($field, $this->locale));
+        return $model === null ? null : self::displayText($model->getTranslation($field, $this->locale, $useFallbackLocale) ?? '');
     }
 
     public static function displayText(string $text): string

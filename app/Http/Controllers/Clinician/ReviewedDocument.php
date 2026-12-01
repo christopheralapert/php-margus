@@ -6,7 +6,7 @@ use App\Enums\AdviceSection;
 use App\Models\AdviceItem;
 use App\Models\Category;
 use App\Models\Procedure;
-use App\Models\TimelineStep;
+use App\Services\Clinician\ClinicianTimelineStep;
 use App\Services\Leaflet\LeafletDocument;
 use App\Services\Leaflet\SharedAdvice;
 use App\Services\Leaflet\ThemeColor;
@@ -40,7 +40,7 @@ final class ReviewedDocument
         foreach ($snapshot['sections'] as $section) {
             $procedure = (new Procedure)->setRawAttributes($section['procedure']);
             $procedure->setRelation('category', (new Category)->setRawAttributes($section['category']));
-            $procedure->setRelation('timelineSteps', collect($section['timeline'])->map(fn ($row) => (new TimelineStep)->setRawAttributes($row)));
+            $procedure->setRelation('timelineSteps', collect($section['timeline'])->map(fn ($row) => (new ClinicianTimelineStep)->setRawAttributes($row)));
             $procedure->setRelation('adviceItems', collect($section['advice'])->map(fn ($row) => (new AdviceItem)->setRawAttributes($row)));
             $sections[] = ['procedure' => $procedure, 'theme' => new ThemeColor($section['color'])];
         }
