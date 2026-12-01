@@ -12,6 +12,7 @@ use App\Services\Clinician\ClinicianInput;
 use App\Services\Clinician\ClinicianLeafletGenerator;
 use App\Services\Clinician\ClinicianUnavailable;
 use App\Services\Clinician\DentalDetails;
+use App\Services\Clinician\GenerationTimeout;
 use App\Services\Clinician\ProcedureEntry;
 use App\Services\Clinician\ReviewEdits;
 use App\Services\Leaflet\PdfFailureResponse;
@@ -68,12 +69,12 @@ class ClinicianController extends Controller
         }
 
         $submission = $request->validated('submission');
-        if ($submission && ! Cache::add('clinician:submission:'.hash('sha256', $request->user()->getAuthIdentifier().':'.$submission), true, max(120, config('clinician.openai.timeout') + 30))) {
+        $entries = $request->procedureEntries();
+        if ($submission && ! Cache::add('clinician:submission:'.hash('sha256', $request->user()->getAuthIdentifier().':'.$submission), true, GenerationTimeout::forProcedures(count($entries)))) {
             return redirect()->route('clinician.create')->with('status', __('clinician.duplicate'));
         }
 
         $request->session()->forget('clinician.approved_hash');
-        $entries = $request->procedureEntries();
         $dental = $request->validated('dental') ?? [];
         $input = new ClinicianInput(
             locale: app()->getLocale(),

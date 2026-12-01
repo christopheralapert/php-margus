@@ -21,8 +21,11 @@ use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Process\ExecutableFinder;
 use Symfony\Component\Process\Process;
 use Tests\TestCase;
@@ -100,6 +103,68 @@ final class GeneratorTest extends TestCase
         $this->assertNotEmpty($doc->general);
         $this->assertContains('general.hydrate', array_map(fn ($item) => $item->merge_key, $doc->general));
         $this->assertFalse($doc->advice($doc->sections[0]['procedure'], AdviceSection::Eating)->contains(fn ($item) => $item->merge_key === 'general.hydrate'));
+    }
+
+    public function test_safety_removes_bilingual_prescription_paraphrases_from_pain_advice(): void
+    {
+        $input = $this->generated();
+        $other = ['et' => 'Puhka, kui lõualuu on hell.', 'en' => 'Rest if your jaw is sore.', 'merge_key' => null];
+        $input['advice']['pain'] = [
+            ['et' => 'Võta ravimit VASTAVALT ARSTI JUHISTELE.', 'en' => 'Follow your care plan.'],
+            ['et' => 'Võta ravimit nagu arst on määranud.', 'en' => 'Follow your care plan.'],
+            ['et' => 'Järgi raviplaani.', 'en' => 'Use pain relief as prescribed.'],
+            ['et' => 'Järgi raviplaani.', 'en' => 'Take medication as directed by your doctor.'],
+            ['et' => 'Järgi raviplaani.', 'en' => 'Use pain relief as directed by your dentist.'],
+        ];
+        $safety = app(ClinicianSafety::class);
+        $this->assertSame($safety->requiredAdvice()['pain'], $safety->sanitize($input, null)['advice']['pain']);
+
+        $input['advice']['pain'][] = $other;
+        $this->assertSame([$other, ...$safety->requiredAdvice()['pain']], $safety->sanitize($input, null)['advice']['pain']);
+    }
+
+    public static function previewTimeouts(): array
+    {
+        return [
+            'legacy single procedure' => [1, 45, 45],
+            'three distinct procedures' => [3, 30, 70],
+            'six procedures hit the cap' => [6, 30, 120],
+        ];
+    }
+
+    #[DataProvider('previewTimeouts')]
+    public function test_preview_uses_the_same_timeout_for_the_provider_session_lock_and_submission(int $count, int $base, int $timeout): void
+    {
+        config(['clinician.enabled' => true, 'clinician.provider' => 'openai', 'clinician.openai.timeout' => $base]);
+        $procedures = array_map(fn (int $i) => array_replace($this->generated(), ['ref' => 'p'.$i]), range(1, $count));
+        $observed = [];
+        Http::fake(function (Request $request, array $options) use ($procedures, &$observed) {
+            $lock = Cache::store('array')->getStore()->locks['session:'.session()->getId()] ?? null;
+            $observed[] = [$options['timeout'], $lock === null ? null : (int) now()->diffInSeconds($lock['expiresAt'])];
+
+            return Http::response(['choices' => [['message' => ['content' => json_encode([
+                'procedures' => $procedures, 'review_flags' => [],
+            ], JSON_THROW_ON_ERROR)]]]]);
+        });
+
+        $input = ['submission' => (string) Str::uuid()];
+        if ($count === 1) {
+            $input['selected'] = ['tooth-extraction'];
+        } else {
+            $input['entries'] = array_map(fn (int $i) => ['name' => 'Procedure '.$i], range(1, $count));
+            if ($count === 3) {
+                $input['entries'][] = ['name' => 'PROCEDURE 1'];
+            }
+        }
+
+        $this->freezeTime();
+        $this->actingAs(User::factory()->create(['is_admin' => true]));
+        $this->post('/en/clinician/preview', $input)->assertRedirect('/en/clinician/review');
+        $this->travel($timeout - 1)->seconds();
+        $this->post('/en/clinician/preview', $input)->assertRedirect('/en/clinician')->assertSessionHas('status', __('clinician.duplicate'));
+        $this->travel(1)->seconds();
+        $this->post('/en/clinician/preview', $input)->assertRedirect('/en/clinician/review');
+        $this->assertSame(array_fill(0, 2, [$timeout, $timeout]), $observed);
     }
 
     public function test_openai_request_and_fake_generator(): void
@@ -281,6 +346,9 @@ final class GeneratorTest extends TestCase
         Http::fake(function (Request $request) use ($fixture, $catalogue, $flag, $injection) {
             $system = $request['messages'][0]['content'];
             $user = $request['messages'][1]['content'];
+            $this->assertStringContainsString('informal singular sina-form', $system);
+            $this->assertStringContainsString('such as "teie" or imperatives such as "Hoidke"', $system);
+            $this->assertStringContainsString('use painkillers only as prescribed by the doctor. Never suggest taking them "as needed" ("vajadusel")', $system);
             $this->assertStringNotContainsString($injection, $system);
             $this->assertStringNotContainsString('Privatepatient', $user);
             $case = json_decode($user, true, flags: JSON_THROW_ON_ERROR);
@@ -331,7 +399,8 @@ final class GeneratorTest extends TestCase
             && $doc->sections[1]['procedure']->slug === $catalogue->slug
             && $doc->general[0]->merge_key === 'dental.rinsing');
         $this->assertDatabaseCount('procedures', $procedureCount);
-        $this->get('/en/clinician/review')->assertOk()->assertSee($flag)->assertSee(__('clinician.custom_review_flag', [], 'en'));
+        $customFlag = 'Custom procedure “Root canal treatment” — check the content carefully';
+        $this->get('/en/clinician/review')->assertOk()->assertSee($flag)->assertSee($customFlag);
 
         $token = session('clinician.token');
         $this->post('/en/clinician/approve', compact('token'))->assertRedirect('/en/clinician/review');
@@ -342,7 +411,7 @@ final class GeneratorTest extends TestCase
                 $text = (new Process([$extractor, '-', '-']))->setInput($pdf);
                 $text->mustRun();
                 $this->assertStringNotContainsString($flag, preg_replace('/\s+/', ' ', $text->getOutput()));
-                $this->assertStringNotContainsString(__('clinician.custom_review_flag', [], 'en'), preg_replace('/\s+/u', ' ', $text->getOutput()));
+                $this->assertStringNotContainsString($customFlag, preg_replace('/\s+/u', ' ', $text->getOutput()));
             }
         }
         Http::assertSentCount(2);

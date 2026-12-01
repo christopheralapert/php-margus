@@ -5,7 +5,7 @@ return [
     'approve_first' => 'Kinnita see versioon enne PDF-i allalaadimist.',
     'approved' => 'See versioon on kinnitatud.',
     'review_flags' => 'Kontrolli enne kinnitamist',
-    'custom_review_flag' => 'Kataloogiväline protseduur — kontrolli sisu hoolikalt',
+    'custom_review_flag' => 'Kataloogiväline protseduur „:name“ — kontrolli sisu hoolikalt',
     'custom_follow_up' => 'Järgi hambaarstiga kokku lepitud järelravi juhiseid.',
     'validation' => [
         'medication_dose' => 'Märgi ravimiannused retseptile. Voldikus kasuta sõnastust „nii, nagu arst on määranud“.',

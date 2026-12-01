@@ -12,6 +12,11 @@ final class ClinicianSafety
 
     private const PAIN = ['et' => 'Kasuta valuvaigistit nii, nagu arst on määranud.', 'en' => 'Use pain relief as prescribed by your doctor.'];
 
+    private const PRESCRIPTION_ADVICE = [
+        'et' => '/\b(?:vastavalt\s+(?:hamba)?arsti\s+(?:juhistele|ettekirjutusele)|nagu\s+(?:hamba)?arst\s+on\s+(?:määranud|ette\s+kirjutanud)|(?:hamba)?arsti\s+juhiste\s+järgi)\b/iu',
+        'en' => '/\bas\s+(?:prescribed|directed\s+by\s+(?:your|the)\s+(?:doctor|dentist))\b/iu',
+    ];
+
     private const EMERGENCY = ['et' => 'Kui sul tekib hingamisraskus, rindkerevalu, tugev verejooks või minestus, helista 112.', 'en' => 'Call 112 if you develop difficulty breathing, chest pain, heavy bleeding or fainting.', 'merge_key' => 'general.red_flag_112'];
 
     public function sanitize(array $content, ?Procedure $base, bool $seedFallback = true): array
@@ -43,7 +48,10 @@ final class ClinicianSafety
                     continue;
                 }
                 $text = $this->translation($item, $translations, 1000);
-                if ($section === AdviceSection::Pain && (str_contains($text['et'], self::PAIN['et']) || str_contains($text['en'], self::PAIN['en']))) {
+                if ($section === AdviceSection::Pain && (
+                    preg_match(self::PRESCRIPTION_ADVICE['et'], $text['et']) ||
+                    preg_match(self::PRESCRIPTION_ADVICE['en'], $text['en'])
+                )) {
                     continue;
                 }
                 if ($section === AdviceSection::RedFlag && $text === ['et' => self::EMERGENCY['et'], 'en' => self::EMERGENCY['en']]) {

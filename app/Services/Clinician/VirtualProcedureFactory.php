@@ -95,7 +95,7 @@ final class VirtualProcedureFactory
         $flags = array_values(array_filter($flags, fn (string $flag) => filled($flag)));
         foreach ($input->entries as $entry) {
             if ($entry->isCustom()) {
-                $flags[] = __('clinician.custom_review_flag', [], $input->locale);
+                $flags[] = __('clinician.custom_review_flag', ['name' => $this->scrub($entry->customName, $input)], $input->locale);
             }
         }
 

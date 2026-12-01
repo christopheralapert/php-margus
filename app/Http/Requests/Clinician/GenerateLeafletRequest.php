@@ -7,6 +7,7 @@ use App\Http\Requests\LeafletRequest;
 use App\Services\Clinician\ClinicianSafety;
 use App\Services\Clinician\DentalDetails;
 use Closure;
+use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
 class GenerateLeafletRequest extends LeafletRequest
@@ -66,7 +67,7 @@ class GenerateLeafletRequest extends LeafletRequest
             'dental.anaesthesia' => ['nullable', 'string', Rule::in(['local', 'sedation', 'general', 'none'])],
             'dental.medication' => ['bail', 'nullable', 'string', 'max:500', $noDose],
             'dental.follow_up' => ['bail', 'nullable', 'string', 'max:300', $noDose],
-            'circumstances' => ['nullable', 'string', 'max:500'],
+            'circumstances' => ['bail', 'nullable', 'string', 'max:500', $noDose],
             'notes' => ['bail', 'nullable', 'string', 'max:500', $noDose],
             'first_name' => $personal['first_name'],
             'date' => $personal['date'],
@@ -77,7 +78,32 @@ class GenerateLeafletRequest extends LeafletRequest
     /** @return list<array{slug?: ?string, name?: ?string, note?: ?string}> */
     public function procedureEntries(): array
     {
-        return collect($this->validated('entries'))
+        return self::uniqueEntries($this->validated('entries'));
+    }
+
+    public static function submittedProcedureCount(Request $request): int
+    {
+        if (! $request->has('entries')) {
+            $selected = $request->input('selected');
+
+            return is_array($selected) ? min(6, count($selected)) : 0;
+        }
+
+        $entries = $request->input('entries');
+        if (! is_array($entries) || count($entries) > 6) {
+            return 0;
+        }
+
+        // Session locking runs before validation. Only count entries with usable identifiers.
+        return count(self::uniqueEntries(array_filter($entries, fn ($entry) => is_array($entry) && (
+            is_string($entry['slug'] ?? null) ||
+            (! isset($entry['slug']) && is_string($entry['name'] ?? null))
+        ))));
+    }
+
+    private static function uniqueEntries(array $entries): array
+    {
+        return collect($entries)
             ->unique(fn (array $entry) => isset($entry['slug']) ? 'slug:'.$entry['slug'] : 'custom:'.mb_strtolower($entry['name']))
             ->values()
             ->all();

@@ -11,6 +11,7 @@ use App\Http\Controllers\PrivacyController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\WizardController;
 use App\Http\Middleware\EnsureChatEnabled;
+use App\Http\Middleware\SetClinicianPreviewLockDuration;
 use App\Http\Middleware\SetLocale;
 use App\Http\Middleware\UpdateLastActive;
 use Illuminate\Http\Request;
@@ -76,7 +77,7 @@ Route::prefix('{locale}')
                 Route::get('/procedures', [ClinicianController::class, 'procedures'])->name('procedures')->middleware('throttle:60,1')->block();
                 Route::get('/review', [ClinicianController::class, 'review'])->name('review')->block();
                 Route::post('/review', [ClinicianController::class, 'update'])->name('update')->block();
-                Route::post('/preview', [ClinicianController::class, 'preview'])->name('preview')->block(max(10, config('clinician.openai.timeout') + 10));
+                Route::post('/preview', [ClinicianController::class, 'preview'])->name('preview')->middleware(SetClinicianPreviewLockDuration::class)->block();
                 Route::post('/approve', [ClinicianController::class, 'approve'])->name('approve')->block();
                 Route::post('/pdf', [ClinicianController::class, 'pdf'])->name('pdf')->block();
             });

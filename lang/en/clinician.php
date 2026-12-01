@@ -5,7 +5,7 @@ return [
     'approve_first' => 'Approve this version before downloading the PDF.',
     'approved' => 'This version is approved.',
     'review_flags' => 'Check before approving',
-    'custom_review_flag' => 'Custom procedure — check content carefully',
+    'custom_review_flag' => 'Custom procedure “:name” — check the content carefully',
     'custom_follow_up' => 'Follow the aftercare instructions agreed with your dentist.',
     'validation' => [
         'medication_dose' => 'Leave medication doses on the prescription. Use “as prescribed by your doctor” in the leaflet.',
