@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\SecurityHeaders;
+use App\Http\Middleware\SetClinicianPreviewLockDuration;
 use App\Http\Middleware\SetLocale;
 use App\Http\Middleware\ValidateIntendedUrl;
 use Illuminate\Auth\Middleware\RedirectIfAuthenticated;
@@ -10,6 +11,7 @@ use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Middleware\SubstituteBindings;
+use Illuminate\Session\Middleware\StartSession;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -18,7 +20,9 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->trimStrings(except: ['notes', 'entry_notes.*', 'entries.*.note', 'dental.medication', 'dental.follow_up', 'edits.instructions.*']);
         $middleware->web(prepend: [SecurityHeaders::class], append: [ValidateIntendedUrl::class]);
+        $middleware->prependToPriorityList(StartSession::class, SetClinicianPreviewLockDuration::class);
         $middleware->prependToPriorityList(
             before: [AuthenticatesRequests::class, RedirectIfAuthenticated::class, SubstituteBindings::class],
             prepend: SetLocale::class,

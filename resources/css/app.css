@@ -45,4 +45,46 @@
     .skip-link {
         @apply sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded focus:bg-white focus:p-4 focus:text-brand-ink;
     }
+
+    html:has(.clinician-loading[open]) {
+        overflow: hidden;
+    }
+
+    .clinician-loading {
+        background-image: radial-gradient(ellipse at 50% 40%, white, transparent 65%);
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+        .clinician-loading[open] .clinician-loading-ring {
+            animation: clinician-ring 3s ease-in-out infinite;
+        }
+
+        .clinician-loading[open] .clinician-loading-shine {
+            animation: clinician-shine 4s ease-in-out infinite;
+        }
+
+        .clinician-loading[open] .clinician-loading-sparkle {
+            animation: clinician-ring 4s ease-in-out infinite;
+        }
+
+        .clinician-loading[open] .clinician-loading-quote {
+            animation: clinician-quote 5s ease-in-out infinite;
+        }
+    }
+}
+
+@keyframes clinician-ring {
+    0%, 100% { opacity: 0.55; }
+    50% { opacity: 1; }
+}
+
+@keyframes clinician-shine {
+    0%, 20% { opacity: 0; transform: translateX(-24px); }
+    38% { opacity: 0.85; }
+    66%, 100% { opacity: 0; transform: translateX(76px); }
+}
+
+@keyframes clinician-quote {
+    0%, 100% { opacity: 0; }
+    6%, 93% { opacity: 1; }
 }

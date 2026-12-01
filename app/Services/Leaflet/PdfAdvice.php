@@ -17,15 +17,16 @@ final class PdfAdvice
         $sharedKeys = SharedAdvice::keys($doc->sections, true);
         foreach ($doc->sections as ['procedure' => $procedure, 'theme' => $theme]) {
             foreach ($procedure->adviceItems->where('section', AdviceSection::RedFlag) as $item) {
-                if (trim($item->getTranslation('text', $doc->locale)) === '') {
+                if (trim($doc->text($item, 'text')) === '') {
                     continue;
                 }
                 $key = $item->merge_key;
                 if ($key !== null && $key !== '') {
-                    if (isset($seen[$key])) {
+                    $identity = $doc->personalized ? $key.':'.$this->normalize($doc->text($item, 'text')) : $key;
+                    if (isset($seen[$identity])) {
                         continue;
                     }
-                    $seen[$key] = true;
+                    $seen[$identity] = true;
                 }
                 if (in_array($key, $sharedKeys, true) || str_starts_with($key ?? '', 'general.')) {
                     $general[] = ['item' => $item, 'procedure' => null, 'theme' => null];
@@ -47,7 +48,7 @@ final class PdfAdvice
                 ? ($procedure ? $doc->advice($procedure, AdviceSection::from($section)) : ($doc->general()[$section] ?? collect()))
                 : $procedure->adviceItems->where('section', AdviceSection::from($section));
             $paragraphs = $items
-                ->map(fn ($item): string => trim($item->getTranslation('text', $locale)))
+                ->map(fn ($item): string => trim(LeafletDocument::displayText($item->getTranslation('text', $locale))))
                 ->filter(fn (string $text): bool => $text !== '')->values()->all();
             if ($paragraphs === []) {
                 continue;

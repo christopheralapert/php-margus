@@ -1,14 +1,20 @@
 @inject('icons', 'App\Services\Leaflet\PdfIcons')
 @inject('qr', 'App\Services\Leaflet\QrCodeFactory')
 @php
-    $url = (new \App\Services\Leaflet\OnlineLeafletUrl($doc))->onlineUrl();
+    $url = $doc->personalized
+        ? ($doc->share?->url ?? route('home', ['locale' => $doc->locale]))
+        : (new \App\Services\Leaflet\OnlineLeafletUrl($doc))->onlineUrl();
     $displayUrl = str_replace('/', '/&#8203;', e(preg_replace('~^https?://~', '', $url)));
+    $qrWidth ??= 32;
     $t = fn (string $key, array $args = []) => __($key, $args, $doc->locale);
     $primary = new \App\Services\Leaflet\ThemeColor($settings->get('brand.colors')['primary']);
     $theme = count($doc->sections) === 1 ? $doc->sections[0]['theme'] : $primary;
     $groups = collect($blocks)->groupBy('group');
 @endphp
 @if ($kind === 'cover')
+    @if ($doc->personalized)
+        <div class="clinician-cover">
+    @endif
     <div class="cover-logo">
         @if (is_file(public_path($settings->get('brand.logo_path'))))
             <img src="{{ public_path($settings->get('brand.logo_path')) }}" width="32mm" alt="">
@@ -20,15 +26,30 @@
     @if ($artWidth && $art && is_file(public_path($art)))
         <div class="cover-art"><img src="{{ public_path($art) }}" width="{{ $artWidth }}mm" alt=""></div>
     @endif
-    <h1>{{ $t('pdf.title') }}</h1>
-    @foreach ($doc->sections as ['procedure' => $procedure, 'theme' => $procedureTheme])
-        <div class="chip">{!! $icons->dot($procedureTheme->base(), 3) !!} {{ $procedure->getTranslation('name', $doc->locale) }}</div>
-    @endforeach
-    <div class="cover-details cover-sub">
-        @if ($doc->firstName)<p>{{ $t('pdf.recipient', ['name' => $doc->firstName]) }}</p>@endif
-        @if ($doc->date)<p>{{ $doc->formattedDate() }}</p>@endif
-    </div>
+    @if ($doc->personalized)
+        @if (count($doc->sections) > 2)
+            @include('pdf.clinician-procedure-list')
+        @else
+            <p>{{ $t('pdf.title') }}</p>
+            <h1 style="color: {{ $primary->dark() }};">@include('pdf.clinician-title')</h1>
+        @endif
+    @else
+        <h1>{{ $t('pdf.title') }}</h1>
+        @foreach ($doc->sections as ['procedure' => $procedure, 'theme' => $procedureTheme])
+            <div class="chip">{!! $icons->dot($procedureTheme->base(), 3) !!} {{ $doc->text($procedure, 'name') }}</div>
+        @endforeach
+    @endif
+    @if ($doc->firstName || $doc->date || ! $doc->personalized)
+        <div class="cover-details cover-sub">
+            @if ($doc->firstName)<p>{{ $t('pdf.recipient', ['name' => $doc->firstName]) }}</p>@endif
+            @if ($doc->date)<p>{{ $doc->formattedDate() }}</p>@endif
+        </div>
+    @endif
+    @include('pdf.clinician-instructions')
     @if ($doc->showDraftMarks())<div class="notice">{{ $t('pdf.draft_notice') }}</div>@endif
+    @if ($doc->personalized)
+        </div>
+    @endif
 @elseif ($kind === 'back')
     <div class="back-logo">
         @if (is_file(public_path($settings->get('brand.logo_path'))))
@@ -42,13 +63,20 @@
         @endforeach
     </table>
     <table width="100%" autosize="1" class="qr"><tr>
-        <td width="32mm"><img src="{{ $qr->dataUri($url) }}" width="32mm" height="32mm" alt=""></td>
-        <td class="qr-caption">{{ $t('pdf.qr_caption') }}</td>
+        <td width="{{ $qrWidth }}mm"><img src="{{ $qr->dataUri($url, quietZone: $doc->personalized) }}" width="{{ $qrWidth }}mm" height="{{ $qrWidth }}mm" alt=""></td>
+        <td class="qr-caption">{{ $doc->share
+            ? $t('pdf.shared_qr_caption', ['date' => $doc->share->expiresAt->format('d.m.Y')])
+            : $t($doc->personalized ? 'pdf.clinician_qr_caption' : 'pdf.qr_caption') }}</td>
     </tr></table>
+    @unless ($doc->personalized)
     <p class="url block"><a href="{{ $url }}">{!! $displayUrl !!}</a></p>
+    @endunless
     <div class="back-emergency">{!! str_replace('112', '<b>112</b>', e($t('pdf.back_emergency'))) !!}</div>
     <div class="disclaimer">{{ $settings->localized('leaflet.disclaimer', $doc->locale) }} {{ $t('pdf.back_contact') }}</div>
     <p class="small">{{ $t('pdf.created', ['date' => \App\Support\DateFormat::date(now(), $doc->locale), 'version' => config('leaflet.content_version', 'v1')]) }}</p>
+    @if ($doc->personalized && $followUps !== [])
+        @include('pdf.trifold.clinician-followup')
+    @endif
 @elseif ($kind === 'redflags')
     <div class="redflag">
         <div class="danger"><table width="100%" autosize="1"><tr>
@@ -56,6 +84,19 @@
             <td><h2>{{ mb_strtoupper($t('pdf.red_flags'), 'UTF-8') }}</h2></td>
         </tr></table></div>
         <div class="redflag-body">
+            @if ($doc->personalized)
+                <table width="100%" autosize="1" class="clinician-emergency">
+                    <tr>
+                        <td class="clinic-call"><b>{{ $t('pdf.call_clinic') }}</b></td>
+                        <td width="22mm" class="emergency-number">{{ $t('pdf.emergency') }}</td>
+                    </tr>
+                    <tr>
+                        <td class="clinic-call phone">{{ str_replace(' ', "\u{00A0}", $settings->get('clinic.phone')) }}</td>
+                        <td rowspan="2" class="emergency-number number">{{ $settings->get('clinic.emergency') }}</td>
+                    </tr>
+                    <tr><td class="clinic-call">{{ $t('pdf.after_hours', ['phone' => $settings->get('clinic.after_hours_phone')]) }}</td></tr>
+                </table>
+            @endif
             @foreach ($groups as $items)
                 @if (count($doc->sections) > 1 && $items->first()['heading'])
                     <p class="strong copy">{!! $icons->dot($items->first()['theme']->base(), 3) !!} {{ $items->first()['heading'] }}</p>
@@ -66,30 +107,38 @@
                     @endforeach
                 </table>
             @endforeach
+            @unless ($doc->personalized)
             <div class="contacts">
                 <p class="strong">{{ $t('pdf.call_clinic') }}</p>
                 <p class="phone">{{ $settings->get('clinic.phone') }}</p>
                 <p>{{ $t('pdf.after_hours', ['phone' => $settings->get('clinic.after_hours_phone')]) }}</p>
             </div>
             <div class="emergency"><div>{{ $t('pdf.emergency') }}</div><div class="number">{{ $settings->get('clinic.emergency') }}</div></div>
+            @endunless
         </div>
     </div>
 @elseif ($kind === 'timeline')
-    <h2 style="color: {{ $theme->dark() }};">{{ $t('pdf.recovery_timeline') }}</h2>
-    @foreach ($groups as $items)
-        @if (count($doc->sections) > 1)<p class="strong block" style="color: {{ $items->first()['theme']->dark() }};">{{ $items->first()['heading'] }}</p>@endif
-        @foreach ($items as $block)
-            <div class="timeline-step" style="border-color: {{ $block['theme']->base() }};">
-                <table width="100%" autosize="1" class="heading"><tr>
-                    <td width="9mm">{!! $icons->timelineCircle(min(4, $block['number']), $block['theme']) !!}</td>
-                    <td style="background-color: {{ $block['theme']->tint() }}; color: {{ $block['theme']->dark() }}; padding: 2mm; font-weight: bold;">{{ $block['label'] }}</td>
-                </tr></table>
-                <p class="strong copy">{{ $block['title'] }}</p>
-                <p>{{ $block['text'] }}</p>
-            </div>
-        @endforeach
+    @include('pdf.trifold.timeline')
+@endif
+@if ($kind === 'compact-timeline')
+    <h2 class="compact-panel-heading" style="color: {{ $primary->dark() }};">{{ $t('pdf.recovery_timeline') }}</h2>
+    @foreach ($procedureGroups as $procedureGroup)
+        @php
+            $procedureBlock = $procedureGroup->first();
+        @endphp
+        <div class="compact-procedure" style="border-color: {{ $procedureBlock['theme']->base() }}; background-color: {{ $procedureBlock['theme']->tint() }};">
+            <h3 style="color: {{ $procedureBlock['theme']->dark() }};">{{ $procedureBlock['heading'] }}</h3>
+            @foreach ($procedureGroup as $block)
+                @if (isset($block['summary']))
+                    <p class="compact-summary">{{ $block['summary'] }}</p>
+                @else
+                    <p><b>{{ $block['label'] }}</b> · {{ $block['text'] }}</p>
+                @endif
+            @endforeach
+        </div>
     @endforeach
-@elseif ($kind === 'cards' || $kind === 'topics')
+@endif
+@if (in_array($kind, ['compact-timeline', 'cards', 'topics'], true))
     @foreach ($groups as $group => $items)
         @php
             $isCard = in_array($group, ['do', 'dont'], true);
@@ -112,7 +161,9 @@
             @endif
         </div>
     @endforeach
-    @if ($kind === 'topics' && $followUps !== [])
+    @if ($doc->personalized && $followUps !== [])
+        @include('pdf.trifold.clinician-followup')
+    @elseif ($kind === 'topics' && $followUps !== [])
         @php
             $secondary = new \App\Services\Leaflet\ThemeColor($settings->get('brand.colors')['secondary']);
         @endphp
@@ -122,7 +173,7 @@
                 <td><h2 style="color: {{ $secondary->dark() }}; margin: 0;">{{ $t('pdf.follow_up') }}</h2></td>
             </tr></table>
             @foreach ($followUps as ['procedure' => $procedure])
-                <p>@if (count($doc->sections) > 1)<b>{{ $procedure->getTranslation('name', $doc->locale) }}</b><br>@endif{{ $procedure->getTranslation('follow_up', $doc->locale) }}</p>
+                <p>@if (count($doc->sections) > 1)<b>{{ $doc->text($procedure, 'name') }}</b><br>@endif{{ $doc->text($procedure, 'follow_up') }}</p>
             @endforeach
             @if ($doc->date)<p>{{ $t('pdf.procedure_date', ['date' => $doc->formattedDate()]) }}</p>@endif
         </div>
@@ -130,4 +181,7 @@
 @endif
 @if ($truncated)
     <p class="full-guide">{{ $t('pdf.full_guide') }} <a href="{{ $url }}">{!! $displayUrl !!}</a></p>
+@endif
+@if ($notice ?? false)
+    <p class="full-guide">{{ $t('pdf.full_a5_guide') }}</p>
 @endif

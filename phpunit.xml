@@ -35,5 +35,9 @@
         <env name="PULSE_ENABLED" value="false"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>
+        <env name="DEMO_MODE" value="false"/>
+        <env name="DEMO_BANNER" value="true"/>
+        <env name="CLINICIAN_PROVIDER" value="fake"/>
+        <env name="OPENAI_API_KEY" value=""/>
     </php>
 </phpunit>

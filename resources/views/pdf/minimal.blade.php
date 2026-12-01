@@ -11,13 +11,13 @@
     @include('wizard.personal-details')
     @if ($doc->showDraftMarks())<p>{{ __('wizard.draft', [], $doc->locale) }}</p>@endif
     @foreach ($doc->sections as ['procedure' => $procedure])
-        <h2>{{ $procedure->getTranslation('name', $doc->locale) }}</h2>
+        <h2>{{ $doc->text($procedure, 'name') }}</h2>
         @foreach ([\App\Enums\AdviceSection::Do, \App\Enums\AdviceSection::Dont, \App\Enums\AdviceSection::RedFlag] as $section)
             <div class="{{ $section === \App\Enums\AdviceSection::RedFlag ? 'red-flags' : '' }}">
                 <h3>{{ __('enums.advice_section.'.$section->value, [], $doc->locale) }}</h3>
                 <ul>
                     @foreach ($procedure->adviceItems->where('section', $section) as $item)
-                        <li>{{ $item->getTranslation('text', $doc->locale) }}</li>
+                        <li>{{ $doc->text($item, 'text') }}</li>
                     @endforeach
                 </ul>
                 @if ($section === \App\Enums\AdviceSection::RedFlag) @include('wizard.contacts') @endif

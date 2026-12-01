@@ -1,7 +1,9 @@
 @inject('icons', 'App\Services\Leaflet\PdfIcons')
 @inject('advice', 'App\Services\Leaflet\PdfAdvice')
 @php($topics = $advice->topics(($isGeneral ?? false) ? null : $procedure, $doc->locale, $doc))
-@if ($topics !== [])
+@if ($doc->personalized && count($topics) === 1 && $topics[0]['section'] === 'pain')
+    @include('pdf.a5.general-topic-row', ['topic' => $topics[0], 'first' => true])
+@elseif ($topics !== [])
     @foreach (array_chunk($topics, 2) as $tiles)
         <div class="topic-group keep mb-s6">
             @if ($loop->first)

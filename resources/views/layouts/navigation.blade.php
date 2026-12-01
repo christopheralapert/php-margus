@@ -15,6 +15,9 @@
                     <x-nav-link :href="route('dashboard')" :active="request()->routeIs('dashboard')">
                         {{ __('app.dashboard') }}
                     </x-nav-link>
+                    @if (config('clinician.enabled') && auth()->user()->can('admin'))
+                        <x-nav-link :href="route('clinician.create')" :active="request()->routeIs('clinician.*')">{{ __('clinician.nav') }}</x-nav-link>
+                    @endif
                     <x-nav-link :href="route('account.leaflets')" :active="request()->routeIs('account.*')">
                         {{ __('account.title') }}
                     </x-nav-link>
@@ -71,6 +74,9 @@
             <x-responsive-nav-link :href="route('dashboard')" :active="request()->routeIs('dashboard')">
                 {{ __('app.dashboard') }}
             </x-responsive-nav-link>
+            @if (config('clinician.enabled') && auth()->user()->can('admin'))
+                <x-responsive-nav-link :href="route('clinician.create')" :active="request()->routeIs('clinician.*')">{{ __('clinician.nav') }}</x-responsive-nav-link>
+            @endif
             <x-responsive-nav-link :href="route('account.leaflets')" :active="request()->routeIs('account.*')">
                 {{ __('account.title') }}
             </x-responsive-nav-link>

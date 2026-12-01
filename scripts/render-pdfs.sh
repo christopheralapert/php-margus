@@ -5,25 +5,37 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 gray=false
 compare_pages=false
 update_reference=false
+source_dir=tests/visual/output
 for option in "$@"; do
     case "$option" in
         --gray) gray=true ;;
         --compare) compare_pages=true; gray=true ;;
         --update-reference) update_reference=true; gray=true ;;
-        *) echo 'Usage: scripts/render-pdfs.sh [--gray] [--compare] [--update-reference]' >&2; exit 1 ;;
+        --clinician) source_dir=storage/app/clinician-samples ;;
+        *) echo 'Usage: scripts/render-pdfs.sh [--gray] [--compare] [--update-reference] [--clinician]' >&2; exit 1 ;;
     esac
 done
 
-shopt -s nullglob
-pdfs=(tests/visual/output/*.pdf)
-if (( ${#pdfs[@]} == 0 )); then
-    echo 'No PDFs found. Run php artisan leaflet:render-samples first.' >&2
+if [[ "$source_dir" == storage/* ]] && { $compare_pages || $update_reference; }; then
+    echo 'The reference set is for leaflet:render-samples.' >&2
     exit 1
 fi
-mkdir -p tests/visual/output/png
+
+shopt -s nullglob
+pdfs=("$source_dir"/*.pdf)
+if (( ${#pdfs[@]} == 0 )); then
+    if [[ "$source_dir" == storage/* ]]; then
+        echo 'No PDFs found. Run php artisan clinician:render-samples first.' >&2
+    else
+        echo 'No PDFs found. Run php artisan leaflet:render-samples first.' >&2
+    fi
+    exit 1
+fi
+output="$source_dir/png"
+mkdir -p "$output"
 for pdf in "${pdfs[@]}"; do
     name="$(basename "$pdf" .pdf)"
-    prefix="tests/visual/output/png/$name"
+    prefix="$output/$name"
     # Remove stale pages when a fresh render has fewer pages than the last.
     rm -f -- "$prefix"-[0-9]*.png "$prefix"-gray-[0-9]*.png
     pdftoppm -r 110 -png "$pdf" "$prefix"
@@ -43,7 +55,6 @@ for pdf in "${pdfs[@]}"; do
 done
 
 reference=tests/visual/reference
-output=tests/visual/output/png
 if $update_reference; then
     # Check all required samples before changing the previous reference set.
     for sample in a-dental-et c-multi-et f-print-et; do

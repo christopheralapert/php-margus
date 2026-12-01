@@ -2,11 +2,21 @@
 
 return [
     'full_guide' => 'Full guide:',
+    'full_a5_guide' => 'Full instructions: A5 leaflet',
+    'multi_procedure_title' => 'Aftercare guide · :count procedures',
+    'timeline_phase' => [
+        'first_24h' => 'Day 1',
+        'days_1_3' => 'Days 2–3',
+        'week_1' => 'Week 1',
+        'full_recovery' => 'Full recovery',
+    ],
     'notes' => 'Notes',
     'general_advice' => 'General advice',
     'general_label' => 'For all procedures',
     'back_after_hours' => 'After-hours line :phone',
     'qr_caption' => 'Scan: this guide online and ask questions',
+    'clinician_qr_caption' => 'Scan: clinic contacts and patient guides',
+    'shared_qr_caption' => 'Scan: these recommendations online (valid until :date)',
     'back_emergency' => 'In an emergency call 112',
     'back_contact' => 'If in doubt, contact the clinic.',
     'created' => 'Created :date · :version',

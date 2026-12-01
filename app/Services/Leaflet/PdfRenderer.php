@@ -39,7 +39,7 @@ final class PdfRenderer implements RendersPdf
     private function layout(LeafletDocument $doc, bool $printMode, bool $categoryProof, int $notesPages = 0): Mpdf
     {
         $mpdf = $this->createMpdf($printMode);
-        $names = implode(', ', array_map(fn (array $section): string => $section['procedure']->getTranslation('name', $doc->locale), $doc->sections));
+        $names = implode(', ', array_map(fn (array $section): string => $doc->text($section['procedure'], 'name'), $doc->sections));
         $mpdf->SetTitle(__('pdf.metadata_title', ['procedures' => $names], $doc->locale));
         $mpdf->SetAuthor($this->settings->localized('clinic.name', $doc->locale) ?? '');
         $mpdf->SetSubject(__('pdf.subject', [], $doc->locale));

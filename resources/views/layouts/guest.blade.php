@@ -23,7 +23,8 @@
             <main id="main" tabindex="-1" class="w-full sm:max-w-md mt-6 px-6 py-4 bg-white shadow-md overflow-hidden sm:rounded-lg">
                 {{ $slot }}
             </main>
-            <footer class="py-6"><a href="{{ route('privacy') }}" class="inline-flex min-h-11 items-center underline">{{ __('privacy.title') }}</a></footer>
+            <footer class="py-6"><a href="{{ route('privacy') }}" class="inline-flex min-h-11 items-center underline">{{ __('privacy.title') }}</a>    <x-demo-indicator />
+    </footer>
         </div>
     </body>
 </html>
