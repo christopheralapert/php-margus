@@ -16,7 +16,7 @@ final class ReviewEdits
         $sections = [];
         foreach ($doc->sections as $i => ['procedure' => $procedure]) {
             $fields = [];
-            foreach (['name', 'summary', 'follow_up'] as $field) {
+            foreach (['name', 'summary', 'summary_short', 'follow_up'] as $field) {
                 $fields["procedure_{$field}"] = [$procedure, $field, __('clinician.field_'.$field)];
             }
             foreach ($procedure->timelineSteps as $j => $step) {
@@ -49,11 +49,16 @@ final class ReviewEdits
                 if ($value === '' && in_array($field, ['name', 'marker', 'title', 'body'], true) && filled($doc->text($model, $field))) {
                     throw ValidationException::withMessages(['edits' => __('clinician.required_edit')]);
                 }
-                if ($value === $doc->text($model, $field, useFallbackLocale: $field !== 'short')) {
+                $shortLimit = match ($field) {
+                    'short' => ClinicianContent::SHORT_LIMIT,
+                    'summary_short' => ClinicianContent::SUMMARY_SHORT_LIMIT,
+                    default => null,
+                };
+                if ($value === $doc->text($model, $field, useFallbackLocale: $shortLimit === null)) {
                     continue;
                 }
-                if ($field === 'short' && filled($value) && ! $this->safety->isValidShort($value, $doc->locale)) {
-                    throw ValidationException::withMessages(["edits.$i.$key" => __('clinician.invalid_short', ['max' => ClinicianContent::SHORT_LIMIT])]);
+                if ($shortLimit !== null && filled($value) && ! $this->safety->isValidShort($value, $doc->locale, $shortLimit)) {
+                    throw ValidationException::withMessages(["edits.$i.$key" => __('clinician.invalid_short', ['max' => $shortLimit])]);
                 }
                 if ($this->safety->isAsNeededMedication($value) || (in_array($field, ['text', 'body'], true) && $this->safety->isUnsafeAdvice($value, $doc->locale))) {
                     throw ValidationException::withMessages(["edits.$i.$key" => __('clinician.invalid_medication_advice')]);

@@ -1,8 +1,11 @@
 @inject('icons', 'App\Services\Leaflet\PdfIcons')
 @inject('qr', 'App\Services\Leaflet\QrCodeFactory')
 @php
-    $url = (new \App\Services\Leaflet\OnlineLeafletUrl($doc))->onlineUrl();
+    $url = $doc->personalized
+        ? route('home', ['locale' => $doc->locale])
+        : (new \App\Services\Leaflet\OnlineLeafletUrl($doc))->onlineUrl();
     $displayUrl = str_replace('/', '/&#8203;', e(preg_replace('~^https?://~', '', $url)));
+    $qrWidth ??= 32;
     $t = fn (string $key, array $args = []) => __($key, $args, $doc->locale);
     $primary = new \App\Services\Leaflet\ThemeColor($settings->get('brand.colors')['primary']);
     $theme = count($doc->sections) === 1 ? $doc->sections[0]['theme'] : $primary;
@@ -59,11 +62,11 @@
             <tr><td width="8mm">{!! $icons->image($icon, $primary->dark(), 5) !!}</td><td>{{ $text }}</td></tr>
         @endforeach
     </table>
-    @unless ($doc->personalized)
     <table width="100%" autosize="1" class="qr"><tr>
-        <td width="32mm"><img src="{{ $qr->dataUri($url) }}" width="32mm" height="32mm" alt=""></td>
-        <td class="qr-caption">{{ $t('pdf.qr_caption') }}</td>
+        <td width="{{ $qrWidth }}mm"><img src="{{ $qr->dataUri($url, quietZone: $doc->personalized) }}" width="{{ $qrWidth }}mm" height="{{ $qrWidth }}mm" alt=""></td>
+        <td class="qr-caption">{{ $t($doc->personalized ? 'pdf.clinician_qr_caption' : 'pdf.qr_caption') }}</td>
     </tr></table>
+    @unless ($doc->personalized)
     <p class="url block"><a href="{{ $url }}">{!! $displayUrl !!}</a></p>
     @endunless
     <div class="back-emergency">{!! str_replace('112', '<b>112</b>', e($t('pdf.back_emergency'))) !!}</div>

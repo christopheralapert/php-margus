@@ -85,6 +85,7 @@ return [
         'pain_paraphrase' => 'Take painkillers only as directed by your dentist.',
         'name' => 'Frenectomy',
         'summary' => 'The small wound under the upper lip may be tender as it heals.',
+        'summary_short' => 'The wound under your upper lip may feel tender.',
         'follow_up' => 'Attend the planned soft-tissue check.',
         'notes' => 'Follow the movement instructions shown at the clinic.',
         'entry_note' => "Keep toothbrush bristles off the wound.\nCall us if cleaning becomes painful.",
@@ -125,6 +126,7 @@ return [
     ],
     'apicoectomy' => [
         'summary' => 'The tip of the tooth root was treated through a small opening in the gum. The gum can feel sore as it heals.',
+        'summary_short' => 'The gum may feel sore after treatment of the root tip.',
         'follow_up' => 'Keep your scheduled check so the dentist can review the wound and plan any further checks.',
         'steps' => [
             ['Protect the wound', 'Keep food away from the treated gum. Avoid touching the area or lifting the lip to check the wound.', 'Keep food away from the treated gum.'],
@@ -138,6 +140,7 @@ return [
     ],
     'filling' => [
         'summary' => 'The filling restores the shape of the tooth. The tooth may be temporarily sensitive to pressure or temperature.',
+        'summary_short' => 'The tooth may feel sensitive after a filling.',
         'follow_up' => 'Contact the clinic if the bite feels uneven or sensitivity persists.',
         'steps' => [
             ['Wait for feeling', 'If your mouth is numb, wait until feeling returns before chewing so you do not bite your cheek or tongue.', 'Wait until the numbness wears off before chewing.'],
@@ -150,6 +153,7 @@ return [
         'red_flag' => 'Call the clinic if the filling loosens or pain or swelling increases.',
     ],
     'iud' => [
+        'summary_short' => 'You may have mild cramping after an IUD fitting.',
         'short' => [
             'Mild cramps and spotting may occur.',
             'Call the clinic if lower abdominal pain increases.',

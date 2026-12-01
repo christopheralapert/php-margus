@@ -35,6 +35,7 @@ final class ClinicianSafety
         foreach (['name' => 'name', 'summary' => 'summary', 'follow_up' => 'follow_up', 'keywords' => 'search_keywords'] as $key => $field) {
             $result[$key] = $this->translation($content[$key] ?? [], $base?->getTranslations($field), $key === 'name' ? 180 : 1000, $displayLocale);
         }
+        $result['summary_short'] = $this->shortTranslations($content['summary_short'] ?? null, $displayLocale, ClinicianContent::SUMMARY_SHORT_LIMIT);
         $result['timeline'] = [];
         foreach (TimelinePhase::cases() as $phase) {
             $generated = collect(is_array($content['timeline'] ?? null) ? $content['timeline'] : [])->first(fn ($step) => is_array($step) && ($step['phase'] ?? null) === $phase->value) ?? [];
@@ -108,9 +109,11 @@ final class ClinicianSafety
             || (preg_match(self::PAIN_RELIEF, $text) && preg_match(self::PRESCRIBER, $text));
     }
 
-    public function isValidShort(string $text, string $locale): bool
+    public function isValidShort(string $text, string $locale, int $limit = ClinicianContent::SHORT_LIMIT): bool
     {
-        return mb_strlen($text) <= ClinicianContent::SHORT_LIMIT
+        return mb_strlen($text) <= $limit
+            && ! str_contains($text, '…')
+            && ! str_contains($text, '...')
             && Sentences::isComplete($text)
             && count(Sentences::split($text, $locale)) === 1
             && ! $this->isUnsafeAdvice($text, $locale);
@@ -127,13 +130,13 @@ final class ClinicianSafety
         return false;
     }
 
-    private function shortTranslations(mixed $value, ?string $displayLocale): array
+    private function shortTranslations(mixed $value, ?string $displayLocale, int $limit = ClinicianContent::SHORT_LIMIT): array
     {
         $result = [];
         foreach ($displayLocale === null ? ['et', 'en'] : [$displayLocale] as $locale) {
             $original = is_string($value) ? $value : ($value[$locale] ?? null);
             $text = is_string($original) ? trim($original) : '';
-            $result[$locale] = $this->isValidShort($text, $locale) ? $text : '';
+            $result[$locale] = $this->isValidShort($text, $locale, $limit) ? $text : '';
         }
 
         return $displayLocale === null ? $result : $this->sameText($result[$displayLocale]);

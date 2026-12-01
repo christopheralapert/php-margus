@@ -35,18 +35,17 @@ final class ClinicianTrifold
                     : null,
                 'text' => $copy,
             ])->values()->all();
-        $cardGroups = collect($panels['cards'])->groupBy('group')->map(fn ($items) => $items
-            ->sortBy('priority')
-            ->unique(fn (array $item): string => $item['merge_key'] ?? $this->adviceTextKey($item))
-            ->unique($this->adviceTextKey(...))
-            ->values());
+        $text = fn (array $item): string => $item['text'];
+        $cardGroups = collect($panels['cards'])->groupBy('group')->map(fn ($items) => collect(AdviceDeduplicator::keepFirst(
+            $items->unique(fn (array $item): string => $item['merge_key'] ?? $item['text']), $text,
+        ))->sortBy('priority')->values());
         $cards = $cardGroups->flatMap(fn ($items) => $items->take(6))->values()->all();
-        $topicGroups = collect($panels['topics'])->groupBy('group');
-        $topics = $topicGroups->flatMap(fn ($items) => $items
-            ->sortByDesc(fn (array $item): bool => $this->safety->isRequiredAdvice($item['text'], $doc->locale))
-            ->take(2)->values())->values()->all();
+        $topicGroups = collect($panels['topics'])->groupBy('group')->map(fn ($items) => collect(AdviceDeduplicator::keepFirst(
+            $items->sortByDesc(fn (array $item): bool => $this->safety->isRequiredAdvice($item['text'], $doc->locale)), $text,
+        )));
+        $topics = $topicGroups->flatMap(fn ($items) => $items->take(2))->values()->all();
         $shortened = count($cards) < $cardGroups->sum(fn ($items): int => $items->count());
-        $shortened = $shortened || count($topics) < count($panels['topics']);
+        $shortened = $shortened || count($topics) < $topicGroups->sum(fn ($items): int => $items->count());
         $split = (int) ceil($count / 2);
         $length = array_sum(array_map(fn (array $block): int => mb_strlen($block['text']), [...$cards, ...$topics, ...$panels['redflags']]));
         $density = match (true) {
@@ -64,12 +63,13 @@ final class ClinicianTrifold
             foreach ($groups as $index => $group) {
                 $groups[$index] = $group->map(function (array $block) use ($doc, $measure, $width, &$shortened): array {
                     if (isset($block['summary'])) {
-                        $block['summary'] = $this->shorten($measure, $block['summary'], $width - 3, 2, $shortened);
+                        $block['summary'] = filled($block['short']) ? $block['short'] : $this->shorten(
+                            $measure, $this->firstSentence($block['summary'], $doc->locale), $width - 3, 2, $shortened, suffix: '',
+                        );
                     } elseif (filled($block['short'])) {
                         $block['text'] = $block['short'];
                     } else {
-                        $sentences = array_filter(Sentences::split($block['text'], $doc->locale), Sentences::isComplete(...));
-                        $firstSentence = reset($sentences) ?: $block['text'];
+                        $firstSentence = $this->firstSentence($block['text'], $doc->locale);
                         $measure->SetFont('', 'B');
                         $labelWidth = $measure->GetStringWidth($block['label'].' · ');
                         $measure->SetFont('', '');
@@ -87,20 +87,6 @@ final class ClinicianTrifold
         };
         $leftTimeline = $prepareTimeline(array_slice($timeline, 0, $split), $widths['timeline']);
         $middleTimeline = $prepareTimeline(array_slice($timeline, $split), $widths['cards']);
-        foreach ($followUps as &$item) {
-            $item['text'] = $this->shorten($measure, $item['text'], $widths['back'] - 9, 2, $shortened);
-        }
-        unset($item);
-        foreach ($cards as &$card) {
-            $card['text'] = $this->shorten($measure, $card['text'], $widths['topics'] - 16, 2, $shortened);
-        }
-        unset($card);
-        foreach ($topics as &$topic) {
-            if ($topic['group'] !== 'pain') {
-                $topic['text'] = $this->shorten($measure, $topic['text'], $widths['topics'] - 10, 2, $shortened);
-            }
-        }
-        unset($topic);
         $everyday = collect($topics)->groupBy('group')->except(['pain'])->values();
         $leftTopics = $everyday->take(1)->collapse()->all();
         $middleTopics = $everyday->skip(2)->collapse()->all();
@@ -112,11 +98,11 @@ final class ClinicianTrifold
             $bottom = $slot === 'cover' ? 16 : $padding;
             $artWidth = count($doc->sections) === 1 ? 24 : 0;
             $truncated = false;
-            $html = view('pdf.trifold.panel', compact('doc', 'settings', 'kind', 'blocks', 'procedureGroups', 'followUps', 'artWidth', 'truncated', 'notice'))->render();
-
             // Increase the logical canvas only when a panel still overflows.
             // The sheet imports the whole canvas at the physical panel size.
             for ($scale = 1; ; $scale *= 1.15) {
+                $qrWidth = 28 * $scale;
+                $html = view('pdf.trifold.panel', compact('doc', 'settings', 'kind', 'blocks', 'procedureGroups', 'followUps', 'artWidth', 'truncated', 'notice', 'qrWidth'))->render();
                 $panel = $this->renderer->createMpdf(overrides: [
                     'format' => [$width * $scale, 210 * $scale],
                     'margin_top' => $padding * $scale, 'margin_bottom' => $bottom * $scale,
@@ -143,12 +129,14 @@ final class ClinicianTrifold
         ];
     }
 
-    private function adviceTextKey(array $item): string
+    private function firstSentence(string $text, string $locale): string
     {
-        return mb_strtolower(trim(preg_replace('/[\s\p{P}]+/u', ' ', $item['text'])));
+        $sentences = array_filter(Sentences::split($text, $locale), Sentences::isComplete(...));
+
+        return reset($sentences) ?: $text;
     }
 
-    private function shorten(Mpdf $measure, string $text, float $width, int $lines, bool &$shortened): string
+    private function shorten(Mpdf $measure, string $text, float $width, int $lines, bool &$shortened, string $suffix = '…'): string
     {
         $words = preg_split('/\s+/u', trim($text), -1, PREG_SPLIT_NO_EMPTY);
         $line = '';
@@ -156,20 +144,20 @@ final class ClinicianTrifold
         $usedLines = 1;
         foreach ($words as $index => $word) {
             $next = ltrim($line.' '.$word);
-            $suffix = $index === array_key_last($words) ? '' : '…';
-            if ($measure->GetStringWidth($next.($usedLines === $lines ? $suffix : '')) <= $width) {
+            $ending = $index === array_key_last($words) ? '' : $suffix;
+            if ($measure->GetStringWidth($next.($usedLines === $lines ? $ending : '')) <= $width) {
                 $line = $next;
 
                 continue;
             }
-            if ($usedLines === $lines || $measure->GetStringWidth($word.$suffix) > $width) {
+            if ($usedLines === $lines || $measure->GetStringWidth($word.$ending) > $width) {
                 $shortened = true;
                 $prefix = implode(' ', [...$fitted, $line]);
-                if (preg_match('/^(.+?[.!?])\s+\p{Lu}/u', $prefix, $sentence)) {
-                    return rtrim($sentence[1], '.').'…';
+                if ($suffix !== '' && preg_match('/^(.+?[.!?])\s+\p{Lu}/u', $prefix, $sentence)) {
+                    return rtrim($sentence[1], '.').$suffix;
                 }
 
-                return rtrim($prefix, ' ,;:').'…';
+                return rtrim($prefix, ' ,;:').$suffix;
             }
             $fitted[] = $line;
             $line = $word;

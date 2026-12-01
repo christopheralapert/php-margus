@@ -60,6 +60,7 @@ final class GeneratorTest extends TestCase
     private function providerProcedure(string $locale = 'en', ?Procedure $base = null): array
     {
         $procedure = $this->generated($base);
+        $procedure['summary_short'] = null;
         foreach (['name', 'summary', 'follow_up', 'keywords'] as $field) {
             $procedure[$field] = $procedure[$field][$locale];
         }
@@ -118,10 +119,15 @@ final class GeneratorTest extends TestCase
     {
         $base = Procedure::with(['timelineSteps', 'adviceItems'])->where('slug', 'tooth-extraction')->firstOrFail();
         $content = app(ClinicianSafety::class)->sanitize($this->generated(), $base);
+        $content['advice']['activity'] = [
+            ['et' => 'Väldi tugevat füüsilist koormust.', 'en' => 'Avoid strenuous exercise for the first few days.', 'merge_key' => 'general.avoid_exercise'],
+            ['et' => 'Väldi suurt füüsilist koormust.', 'en' => 'For the first few days, avoid strenuous exercise.', 'merge_key' => 'general.limit_exercise'],
+        ];
         $factory = app(VirtualProcedureFactory::class);
         $doc = $factory->document(new ClinicianInput('en', []), [$factory->section($content, $base), $factory->section($content, $base, 1)]);
         $this->assertNotEmpty($doc->general);
         $this->assertContains('general.hydrate', array_map(fn ($item) => $item->merge_key, $doc->general));
+        $this->assertSame(['general.avoid_exercise'], $doc->general()['activity']->pluck('merge_key')->all());
         $this->assertFalse($doc->advice($doc->sections[0]['procedure'], AdviceSection::Eating)->contains(fn ($item) => $item->merge_key === 'general.hydrate'));
     }
 
@@ -477,6 +483,7 @@ final class GeneratorTest extends TestCase
         config(['clinician.enabled' => true, 'clinician.provider' => 'openai']);
         $catalogue = Procedure::factory()->withContent()->create();
         $fixture = $this->providerProcedure(base: $catalogue);
+        $fixture['summary_short'] = 'The tooth can feel sensitive during recovery.';
         $fixture['timeline'][0]['short'] = 'Rest today.';
         $fixture['advice']['dont'] = [[
             'text' => 'Avoid rinsing for the first 24 hours.',
@@ -491,6 +498,7 @@ final class GeneratorTest extends TestCase
             $this->assertStringContainsString('such as "teie" or imperatives such as "Hoidke"', $system);
             $this->assertStringContainsString('Mention medicines and painkillers only in the pain section', $system);
             $this->assertStringContainsString('a complete short version for the printed summary', $system);
+            $this->assertStringContainsString('summary_short in the requested locale as one complete sentence of at most 90 characters', $system);
             $this->assertStringNotContainsString($injection, $system);
             $this->assertStringNotContainsString('Privatepatient', $user);
             $case = json_decode($user, true, flags: JSON_THROW_ON_ERROR);
@@ -545,14 +553,18 @@ final class GeneratorTest extends TestCase
         $this->assertDatabaseCount('procedures', $procedureCount);
         $customFlag = 'Custom procedure “Root canal treatment” — check the content carefully';
         $this->get('/en/clinician/review')->assertOk()->assertSee($flag)->assertSee($customFlag)
+            ->assertSee('Short summary')->assertSee($fixture['summary_short'])
             ->assertSee('Short version')->assertSee('Rest today.');
 
         $token = session('clinician.token');
+        $this->post('/en/clinician/review', ['token' => $token, 'edits' => [['procedure_summary_short' => 'Rest today. Sleep tonight.']]])
+            ->assertSessionHasErrors('edits.0.procedure_summary_short');
         $this->post('/en/clinician/review', ['token' => $token, 'edits' => [['timeline_0_short' => 'Rest today. Sleep tonight.']]])
             ->assertSessionHasErrors('edits.0.timeline_0_short');
-        $this->post('/en/clinician/review', ['token' => $token, 'edits' => [['timeline_0_short' => 'Rest this afternoon.']]])
+        $updatedShort = 'The treated tooth may be sensitive.';
+        $this->post('/en/clinician/review', ['token' => $token, 'edits' => [['timeline_0_short' => 'Rest this afternoon.', 'procedure_summary_short' => $updatedShort]]])
             ->assertRedirect('/en/clinician/review');
-        $this->get('/en/clinician/review')->assertOk()->assertSee('Rest this afternoon.');
+        $this->get('/en/clinician/review')->assertOk()->assertSee('Rest this afternoon.')->assertSee($updatedShort);
         $token = session('clinician.token');
         $this->post('/en/clinician/approve', compact('token'))->assertRedirect('/en/clinician/review');
         foreach (LeafletFormat::cases() as $format) {
@@ -563,6 +575,9 @@ final class GeneratorTest extends TestCase
                 $text->mustRun();
                 $this->assertStringNotContainsString($flag, preg_replace('/\s+/', ' ', $text->getOutput()));
                 $this->assertStringNotContainsString($customFlag, preg_replace('/\s+/u', ' ', $text->getOutput()));
+                if ($format === LeafletFormat::Trifold) {
+                    $this->assertStringContainsString($updatedShort, preg_replace('/\s+/u', ' ', $text->getOutput()));
+                }
             }
         }
         Http::assertSentCount(3);

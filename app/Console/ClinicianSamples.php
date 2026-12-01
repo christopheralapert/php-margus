@@ -107,6 +107,7 @@ final class ClinicianSamples
         return [
             'name' => $name,
             'summary' => $this->translation("$key.summary"),
+            'summary_short' => $this->translation("$key.summary_short", "$key.summary"),
             'follow_up' => $this->translation("$key.follow_up"),
             'keywords' => $name,
             'timeline' => $timeline,
@@ -117,6 +118,7 @@ final class ClinicianSamples
     private function catalogueContent(Procedure $base): array
     {
         return [
+            'summary_short' => $this->translation('iud.summary_short'),
             'timeline' => $base->timelineSteps->values()->map(fn ($step, int $index) => [
                 'phase' => $step->phase->value,
                 'short' => $this->translation("iud.short.$index"),

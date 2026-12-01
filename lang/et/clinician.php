@@ -46,6 +46,7 @@ return [
     'required_edit' => 'Jäta protseduuri nimi ja taastumisetapid voldikusse.',
     'field_body' => ':number. etapi juhised',
     'field_short' => 'Lühike versioon',
+    'field_summary_short' => 'Lühikokkuvõte',
     'invalid_short' => 'Sisesta üks terviklik, kuni :max märgi pikkune lause, järgides samu ravimijuhiste reegleid nagu täispikas tekstis, või jäta väli tühjaks.',
     'invalid_medication_advice' => 'Ravimijuhised kuuluvad valu käsitlevasse jaotisse. Jäta välja annused ja soovitused võtta ravimeid vajadusel.',
     'field_title' => ':number. etapi pealkiri',

@@ -46,6 +46,7 @@ return [
     'required_edit' => 'Keep the procedure name and recovery steps in the leaflet.',
     'field_body' => 'Step :number instructions',
     'field_short' => 'Short version',
+    'field_summary_short' => 'Short summary',
     'invalid_short' => 'Enter one complete sentence of up to :max characters using the same medication rules as the full instructions, or leave this field empty.',
     'invalid_medication_advice' => 'Keep medication directions in the pain section. Leave out doses and directions to take medicine as needed.',
     'field_title' => 'Step :number title',

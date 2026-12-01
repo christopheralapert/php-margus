@@ -11,6 +11,7 @@ use App\Services\Clinician\ClinicianSafety;
 use App\Services\Leaflet\LeafletDocument;
 use App\Services\Leaflet\PdfAdvice;
 use App\Services\Leaflet\PdfRenderer;
+use App\Services\Leaflet\QrCodeFactory;
 use App\Support\Settings;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
@@ -43,10 +44,10 @@ class PdfSamplesTest extends TestCase
             'b-wisdom' => [4, '38'],
             'c-implant' => [4, '36'],
             'd-root-canal' => [4, '46'],
-            'e-combined' => [6, '36'],
+            'e-combined' => [5, '36'],
             'f-frenectomy' => [4, null],
             'g-sinus-implant' => [5, '26'],
-            'h-six-procedures' => [9, '38'],
+            'h-six-procedures' => [['et' => 9, 'en' => 8], '38'],
         ];
         $rendered = [];
         foreach (app(ClinicianSamples::class)->documents() as $name => $doc) {
@@ -58,7 +59,7 @@ class PdfSamplesTest extends TestCase
                 $this->assertSame(2, $pages, $name);
             } else {
                 $this->assertGreaterThanOrEqual(4, $pages, $name);
-                $this->assertLessThanOrEqual($maxA5, $pages, $name);
+                $this->assertLessThanOrEqual(is_array($maxA5) ? $maxA5[$doc->locale] : $maxA5, $pages, $name);
             }
 
             $this->assertTrue($doc->hasDraft());
@@ -93,6 +94,7 @@ class PdfSamplesTest extends TestCase
             if (str_starts_with($name, 'h-')) {
                 $this->assertStringContainsString('test', $front, $name);
                 $this->assertStringContainsString($doc->formattedDate(), $front, $name);
+                $this->assertClinicQr($doc, $pdf, $format, $pages);
             }
             $this->assertStringContainsString($doc->locale === 'et' ? 'Lumi Kliinik' : 'Lumi Clinic', $all, $name);
             $this->assertStringContainsString($t('pdf.recovery_timeline'), $all, $name);
@@ -119,20 +121,20 @@ class PdfSamplesTest extends TestCase
                     }
                 }
             } else {
-                $this->assertSame(str_contains($all, '…'), str_contains($all, $t('pdf.full_a5_guide')), $name);
                 if (str_starts_with($name, 'h-')) {
+                    $this->assertStringNotContainsString('…', $raw, $name);
+                    $this->assertStringNotContainsString('...', $raw, $name);
                     $iudShort = $doc->locale === 'et' ? 'Võib esineda kergeid krampe ja määrimist.' : 'Mild cramps and spotting may occur.';
                     $this->assertStringContainsString($this->compact($iudShort), $compact, $name);
                     foreach ($doc->sections as ['procedure' => $procedure]) {
+                        $summaryShort = $doc->text($procedure, 'summary_short', useFallbackLocale: false);
+                        $this->assertNotEmpty($summaryShort, $name);
+                        $this->assertStringContainsString($this->compact($summaryShort), $compact, $name);
                         foreach ($procedure->timelineSteps as $step) {
                             $short = $doc->text($step, 'short');
                             $this->assertNotEmpty($short, $name);
                             $this->assertStringContainsString($this->compact($step->phase->pdfLabel($doc->locale).' · '.$short), $compact, $name);
                         }
-                    }
-                    foreach (TimelinePhase::cases() as $phase) {
-                        $label = preg_quote($phase->pdfLabel($doc->locale), '/');
-                        $this->assertDoesNotMatchRegularExpression("/^\h*{$label}\h*·[^\r\n]*…/mu", $raw, $name);
                     }
                 }
             }
@@ -173,7 +175,10 @@ class PdfSamplesTest extends TestCase
     {
         $this->seed();
         $sample = collect(app(ClinicianSamples::class)->documents())->get('h-six-procedures-en');
-        $step = $sample->sections[0]['procedure']->timelineSteps->first();
+        $procedure = $sample->sections[0]['procedure'];
+        $procedure->forgetTranslation('summary_short', 'en');
+        $procedure->setTranslation('summary', 'en', 'The jaw may be stiff. This belongs in the full procedure summary.');
+        $step = $procedure->timelineSteps->first();
         $step->forgetTranslation('short', 'en');
         $step->setTranslation('body', 'en', 'Rest your jaw today. This second sentence belongs in the full guide.');
         $instructions = array_map(fn (int $entry): array => [
@@ -181,7 +186,15 @@ class PdfSamplesTest extends TestCase
             'text' => trim(str_repeat("Synthetic instruction for entry $entry. ", 8))." End of entry $entry.",
         ], range(1, 6));
         $warnings = array_map(fn (int $entry): string => trim(str_repeat("Synthetic warning for entry $entry. ", 24))." End of warning $entry.", range(1, 6));
+        $activity = ['Avoid strenuous exercise for the first few days.', 'For the first few days, avoid strenuous exercise.'];
         foreach ($sample->sections as $index => ['procedure' => $procedure]) {
+            if (isset($activity[$index])) {
+                $procedure->adviceItems->push(AdviceItem::factory()->make([
+                    'section' => AdviceSection::Activity,
+                    'text' => ['en' => $activity[$index]],
+                    'merge_key' => null,
+                ]));
+            }
             $procedure->adviceItems->push(AdviceItem::factory()->make([
                 'section' => AdviceSection::RedFlag,
                 'text' => ['en' => $warnings[$index]],
@@ -195,6 +208,10 @@ class PdfSamplesTest extends TestCase
         $inside = $this->compact($this->extract($pdf, ['-raw', '-f', '2', '-l', '2']));
         $this->assertStringContainsString($this->compact($step->phase->pdfLabel('en').' · Rest your jaw today.'), $inside);
         $this->assertStringNotContainsString($this->compact('This second sentence'), $inside);
+        $this->assertStringContainsString($this->compact('The jaw may be stiff.'), $inside);
+        $this->assertStringNotContainsString($this->compact('This belongs in the full procedure summary.'), $inside);
+        $this->assertStringContainsString($this->compact($activity[0]), $inside);
+        $this->assertStringNotContainsString($this->compact($activity[1]), $inside);
         $outside = $this->compact($this->extract($pdf, ['-raw', '-f', '1', '-l', '1']));
         foreach ([...$warnings, ...array_column($instructions, 'text')] as $text) {
             $this->assertStringContainsString($this->compact($text), $outside);
@@ -202,6 +219,33 @@ class PdfSamplesTest extends TestCase
         $warningPanel = $this->compact($this->extract($pdf, ['-raw', '-f', '1', '-l', '1', '-x', '0', '-y', '0', '-W', '283', '-H', '596']));
         $this->assertStringContainsString('EMERGENCY', $warningPanel);
         $this->assertSame(2, substr_count($warningPanel, '112'));
+    }
+
+    private function assertClinicQr(LeafletDocument $doc, string $pdf, LeafletFormat $format, int $pages): void
+    {
+        $url = route('home', ['locale' => $doc->locale]);
+        $this->assertStringNotContainsString($doc->firstName, $url);
+        $this->assertStringNotContainsString($doc->date->format('Y-m-d'), $url);
+        $this->assertStringNotContainsString('?', $url);
+        foreach ($doc->sections as ['procedure' => $procedure]) {
+            $this->assertStringNotContainsString($procedure->slug, $url);
+        }
+        $uri = app(QrCodeFactory::class)->dataUri($url, quietZone: true);
+        $settings = app(Settings::class);
+        $html = $format === LeafletFormat::A5
+            ? view('pdf.a5.back', compact('doc', 'settings') + ['printMode' => false])->render()
+            : view('pdf.trifold.panel', compact('doc', 'settings') + ['kind' => 'back', 'blocks' => [], 'truncated' => false, 'followUps' => []])->render();
+        $this->assertStringContainsString('src="'.$uri.'"', $html);
+        $contactPage = (string) ($format === LeafletFormat::A5 ? $pages : 1);
+        $text = $this->extract($pdf, ['-raw', '-f', $contactPage, '-l', $contactPage]);
+        $this->assertStringContainsString($this->compact(__('pdf.clinician_qr_caption', [], $doc->locale)), $this->compact($text));
+        [$width, $height] = getimagesizefromstring(base64_decode(substr($uri, strlen('data:image/png;base64,'))));
+        $images = new Process(['pdfimages', '-f', $contactPage, '-l', $contactPage, '-list', '-']);
+        $images->setInput($pdf)->mustRun();
+        $this->assertSame(1, preg_match("/^\s*{$contactPage}\s+\d+\s+image\s+{$width}\s+{$height}\s+\S+\s+\d+\s+\d+\s+\S+\s+\S+\s+\d+\s+\d+\s+(\d+)/m", $images->getOutput(), $matches));
+        $size = $width * 25.4 / (int) $matches[1];
+        $this->assertGreaterThanOrEqual(26, $size);
+        $this->assertLessThanOrEqual(32, $size);
     }
 
     private function extract(string $pdf, array $options): string

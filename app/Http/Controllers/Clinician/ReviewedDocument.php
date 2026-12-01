@@ -5,7 +5,7 @@ namespace App\Http\Controllers\Clinician;
 use App\Enums\AdviceSection;
 use App\Models\AdviceItem;
 use App\Models\Category;
-use App\Models\Procedure;
+use App\Services\Clinician\ClinicianProcedure;
 use App\Services\Clinician\ClinicianTimelineStep;
 use App\Services\Leaflet\LeafletDocument;
 use App\Services\Leaflet\SharedAdvice;
@@ -38,7 +38,7 @@ final class ReviewedDocument
     {
         $sections = [];
         foreach ($snapshot['sections'] as $section) {
-            $procedure = (new Procedure)->setRawAttributes($section['procedure']);
+            $procedure = (new ClinicianProcedure)->setRawAttributes($section['procedure']);
             $procedure->setRelation('category', (new Category)->setRawAttributes($section['category']));
             $procedure->setRelation('timelineSteps', collect($section['timeline'])->map(fn ($row) => (new ClinicianTimelineStep)->setRawAttributes($row)));
             $procedure->setRelation('adviceItems', collect($section['advice'])->map(fn ($row) => (new AdviceItem)->setRawAttributes($row)));

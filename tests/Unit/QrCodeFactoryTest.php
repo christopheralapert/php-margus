@@ -30,4 +30,30 @@ class QrCodeFactoryTest extends TestCase
         $this->assertContains(['red' => 255, 'green' => 255, 'blue' => 255, 'alpha' => 0], $colors);
         imagedestroy($image);
     }
+
+    public function test_print_quiet_zone_spans_at_least_four_modules(): void
+    {
+        $uri = (new QrCodeFactory)->dataUri('/et', quietZone: true);
+        $image = imagecreatefromstring(base64_decode(substr($uri, strlen('data:image/png;base64,'))));
+        $white = imagecolorat($image, 0, 0);
+        $size = imagesx($image);
+        $margin = 80;
+        $finder = 0;
+        while (imagecolorat($image, $margin + $finder, $margin) !== $white) {
+            $finder++;
+        }
+        $this->assertGreaterThan(0, $finder);
+        $this->assertGreaterThanOrEqual(4 * ($finder / 7), $margin);
+        for ($offset = 0; $offset < $margin; $offset++) {
+            for ($pixel = 0; $pixel < $size; $pixel++) {
+                if (imagecolorat($image, $pixel, $offset) !== $white
+                    || imagecolorat($image, $offset, $pixel) !== $white
+                    || imagecolorat($image, $pixel, $size - 1 - $offset) !== $white
+                    || imagecolorat($image, $size - 1 - $offset, $pixel) !== $white) {
+                    $this->fail('The four-module quiet zone must be white on all sides.');
+                }
+            }
+        }
+        imagedestroy($image);
+    }
 }

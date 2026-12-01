@@ -50,11 +50,12 @@ final class VirtualProcedureFactory
 
     public function section(array $content, Procedure $base, int $index = 0): array
     {
-        $procedure = new Procedure;
+        $procedure = new ClinicianProcedure;
         $procedure->forceFill(['id' => -($index + 1), 'category_id' => $base->category_id, 'slug' => $base->slug, 'color' => $base->color, 'illustration_path' => $base->illustration_path, 'cover_illustration_path' => $base->cover_illustration_path, 'status' => ProcedureStatus::Draft]);
         foreach (['name' => 'name', 'summary' => 'summary', 'follow_up' => 'follow_up', 'search_keywords' => 'keywords'] as $field => $key) {
             $procedure->setTranslations($field, $content[$key]);
         }
+        $procedure->setTranslations('summary_short', $content['summary_short'] ?? []);
         $procedure->setRelation('category', $base->category);
         $steps = [];
         foreach ($content['timeline'] as $i => $step) {

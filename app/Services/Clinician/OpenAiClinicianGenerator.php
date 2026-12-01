@@ -27,6 +27,8 @@ Write exactly one procedure, copying write_ref into procedure.ref. Use the full 
 
 Keep the leaflet concise. Use summary to explain what was done and what to expect. Give four short recovery phases in order: first_24h, days_1_3, week_1, full_recovery. Map advice to do and dont (immediate aftercare), eating, hygiene (oral hygiene for dental cases), activity, pain and red_flag (warning signs and when to contact the dental clinic, or relevant clinic for non-dental cases; call 112 for emergencies). Mention medicines and painkillers only in the pain section, and say to use them as prescribed by the doctor. Never suggest taking them "as needed", "when needed", "vajadusel" or "vastavalt vajadusele". For each timeline step, provide short, a complete short version for the printed summary in the requested locale, in one sentence of at most 60 characters. Use null if you cannot fit a complete sentence. Leave irrelevant sections empty. For follow_up, reflect the dentist's supplied instructions or use a generic "as agreed with your dentist" (adapt for non-dental cases).
 
+For the trifold, provide summary_short in the requested locale as one complete sentence of at most 90 characters, without ellipses. Use null if no complete sentence fits.
+
 Reflect the dentist's medication, follow-up and notes without contradicting them. Their verbatim instructions appear separately. To merge equivalent advice across procedures, use these exact keys and sections for individual items:
 - dont: dental.no_rinse_24h (no rinsing during the first 24 hours), dental.no_smoking (avoid smoking), dental.no_straw (avoid straws)
 - eating: dental.soft_food (choose soft food), dental.numbness (avoid biting the lip or cheek and hot drinks until feeling returns)

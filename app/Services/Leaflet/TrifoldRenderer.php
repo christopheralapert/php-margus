@@ -198,8 +198,14 @@ final class TrifoldRenderer
             $panels['redflags'][] = ['theme' => $flag['theme'], 'group' => $flag['procedure']?->id ?? 'general', 'heading' => $doc->text($flag['procedure'], 'name'), 'text' => $doc->text($flag['item'], 'text')];
         }
         foreach ($doc->sections as ['procedure' => $procedure, 'theme' => $theme]) {
-            if ($doc->personalized && filled($doc->text($procedure, 'summary'))) {
-                $panels['timeline'][] = ['theme' => $theme, 'group' => $procedure->id, 'heading' => $doc->text($procedure, 'name'), 'summary' => $doc->text($procedure, 'summary')];
+            if ($doc->personalized) {
+                $summary = $doc->text($procedure, 'summary');
+                $short = $procedure->isTranslatableAttribute('summary_short')
+                    ? $doc->text($procedure, 'summary_short', useFallbackLocale: false)
+                    : null;
+                if (filled($summary) || filled($short)) {
+                    $panels['timeline'][] = ['theme' => $theme, 'group' => $procedure->id, 'heading' => $doc->text($procedure, 'name'), 'summary' => $summary, 'short' => $short];
+                }
             }
             foreach ($procedure->timelineSteps as $index => $step) {
                 $panels['timeline'][] = [
@@ -243,10 +249,6 @@ final class TrifoldRenderer
             }
         }
         $order = array_flip(['pain', 'eating', 'hygiene', 'activity', 'sleep']);
-        if ($doc->personalized) {
-            // These topic paragraphs share a panel without procedure labels.
-            $panels['topics'] = array_unique($panels['topics'], SORT_REGULAR);
-        }
         usort($panels['topics'], fn (array $a, array $b): int => $order[$a['group']] <=> $order[$b['group']]);
 
         return $panels;

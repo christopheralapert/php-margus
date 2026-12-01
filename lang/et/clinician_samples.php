@@ -85,6 +85,7 @@ return [
         'pain_paraphrase' => 'Võta valuvaigistit ainult arsti ettekirjutuse järgi.',
         'name' => 'Frenulektoomia',
         'summary' => 'Väike haav ülahuule all võib paranemise ajal olla hell.',
+        'summary_short' => 'Ülahuule all olev haav võib olla hell.',
         'follow_up' => 'Tule kokkulepitud haavakontrolli.',
         'notes' => 'Järgi kliinikus näidatud harjutuste juhiseid.',
         'entry_note' => "Hoia hambaharja harjased haavast eemal.\nHelista, kui puhastamine muutub valusaks.",
@@ -125,6 +126,7 @@ return [
     ],
     'apicoectomy' => [
         'summary' => 'Hambajuure tippu raviti igemesse tehtud väikese ava kaudu. Ige võib paranedes olla hell.',
+        'summary_short' => 'Ige võib pärast hambajuure tipu ravi olla hell.',
         'follow_up' => 'Tule kokkulepitud järelkontrolli, et hambaarst saaks vaadata haava ja planeerida edasisi kontrolle.',
         'steps' => [
             ['Kaitse haava', 'Hoia toit ravitud igemest eemal. Ära puuduta piirkonda ega tõsta huult haava vaatamiseks.', 'Hoia toit ravitud igemest eemal.'],
@@ -138,6 +140,7 @@ return [
     ],
     'filling' => [
         'summary' => 'Täidis taastab hamba kuju. Hammas võib ajutiselt olla tundlik surve või temperatuuri suhtes.',
+        'summary_short' => 'Hammas võib pärast täidise panekut olla tundlik.',
         'follow_up' => 'Võta kliinikuga ühendust, kui hambumus tundub ebaühtlane või tundlikkus püsib.',
         'steps' => [
             ['Oota tundlikkuse taastumist', 'Kui suu on tuim, oota närimisega, kuni tundlikkus taastub, et vältida põske või keelde hammustamist.', 'Oota närimisega, kuni tuimus on taandunud.'],
@@ -150,6 +153,7 @@ return [
         'red_flag' => 'Helista kliinikule, kui täidis tuleb lahti või valu või turse suureneb.',
     ],
     'iud' => [
+        'summary_short' => 'Pärast emakasisese vahendi paigaldamist võib esineda kergeid krampe.',
         'short' => [
             'Võib esineda kergeid krampe ja määrimist.',
             'Alakõhuvalu tugevnemisel võta kliinikuga ühendust.',

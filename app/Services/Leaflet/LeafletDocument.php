@@ -39,7 +39,9 @@ final readonly class LeafletDocument
         foreach (AdviceSection::cases() as $section) {
             $items = collect($this->general)->where('section', $section)->values();
             if ($section !== AdviceSection::RedFlag && $items->isNotEmpty()) {
-                $groups[$section->value] = $items;
+                $groups[$section->value] = $this->personalized
+                    ? collect(AdviceDeduplicator::keepFirst($items, fn (AdviceItem $item) => $this->text($item, 'text')))
+                    : $items;
             }
         }
 
