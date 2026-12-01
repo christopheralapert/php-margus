@@ -1,6 +1,8 @@
 <?php
 
 return [
+    'share_valid_until' => 'Valid until :date',
+    'share_prune' => 'Delete expired shared leaflets',
     'approve' => 'Approve leaflet',
     'approve_first' => 'Approve this version before downloading the PDF.',
     'approved' => 'This version is approved.',

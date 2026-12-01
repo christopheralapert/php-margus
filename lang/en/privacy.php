@@ -9,6 +9,7 @@ return [
     'basis_title' => 'Purposes and legal basis',
     'basis' => 'We use these data to create your personalised aftercare leaflet, manage your account and saved leaflets, and record your consent. Processing is based on your consent, including explicit consent under GDPR Art. 9(2)(a) for health data.',
     'retention_title' => 'How long we keep your data',
+    'shared_leaflets' => 'Anyone with the shared leaflet link can read the approved recommendations without your first name or procedure date until the date shown on the leaflet, and we delete expired copies daily.',
     'retention' => 'Saved leaflets are deleted after :months months of account inactivity. Unverified accounts and their data are deleted after :days days. When consent is withdrawn, related data are deleted or leaflet personalisation is removed, and the withdrawn consent record is deleted. Expired sessions are pruned daily. Private database backups retain the newest 14 nightly copies; deleted data may remain in these copies until rotation. The clinic must define how erasure is maintained after a restore.',
     'rights_title' => 'Your rights',
     'rights' => 'You can request access to your data, correction or erasure, and withdraw your consent at any time. Use “Delete my data” on your profile to delete your account, saved leaflets and consent records. Contact the clinic to withdraw consent for leaflet personalisation or exercise other rights. You can also complain to the Estonian Data Protection Inspectorate.',

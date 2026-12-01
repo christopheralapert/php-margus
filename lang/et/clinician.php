@@ -1,6 +1,8 @@
 <?php
 
 return [
+    'share_valid_until' => 'Kehtib kuni :date',
+    'share_prune' => 'Kustuta aegunud jagatud voldikud',
     'approve' => 'Kinnita voldik',
     'approve_first' => 'Kinnita see versioon enne PDF-i allalaadimist.',
     'approved' => 'See versioon on kinnitatud.',

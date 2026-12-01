@@ -6,6 +6,7 @@ use App\Http\Controllers\Admin\PreviewController;
 use App\Http\Controllers\Admin\ProcedureController;
 use App\Http\Controllers\ChatController;
 use App\Http\Controllers\Clinician\ClinicianController;
+use App\Http\Controllers\Clinician\SharedLeafletController;
 use App\Http\Controllers\OnlineLeafletController;
 use App\Http\Controllers\PrivacyController;
 use App\Http\Controllers\ProfileController;
@@ -14,8 +15,12 @@ use App\Http\Middleware\EnsureChatEnabled;
 use App\Http\Middleware\SetClinicianPreviewLockDuration;
 use App\Http\Middleware\SetLocale;
 use App\Http\Middleware\UpdateLastActive;
+use App\Http\Middleware\ValidateIntendedUrl;
+use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Http\Request;
+use Illuminate\Session\Middleware\StartSession;
 use Illuminate\Support\Facades\Route;
+use Illuminate\View\Middleware\ShareErrorsFromSession;
 
 Route::get('/', function (Request $request) {
     $supported = config('app.supported_locales');
@@ -37,6 +42,11 @@ Route::prefix('{locale}')
     ->group(function () {
         Route::get('/', [WizardController::class, 'home'])->name('home');
         Route::get('/privacy', PrivacyController::class)->name('privacy');
+        Route::get('/l/{token}', SharedLeafletController::class)
+            ->where('token', '_[A-Za-z0-9_-]{42}')
+            ->withoutMiddleware([StartSession::class, ShareErrorsFromSession::class, PreventRequestForgery::class, ValidateIntendedUrl::class])
+            ->middleware('throttle:60,1')
+            ->name('leaflet.shared');
         Route::get('/l/{combo}', OnlineLeafletController::class)->name('online.show');
         Route::get('/l/{combo}/personalize', [OnlineLeafletController::class, 'personalize'])->name('online.personalize');
         Route::get('/leaflet', [WizardController::class, 'procedures'])->name('wizard.procedures');

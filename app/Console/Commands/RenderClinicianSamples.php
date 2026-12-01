@@ -4,8 +4,11 @@ namespace App\Console\Commands;
 
 use App\Console\ClinicianSamples;
 use App\Enums\LeafletFormat;
+use App\Http\Controllers\Clinician\ReviewedDocument;
 use App\Services\Leaflet\PdfRenderer;
+use App\Services\Leaflet\SharedLeafletLink;
 use App\Support\Settings;
+use Carbon\CarbonImmutable;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Cache;
@@ -51,6 +54,9 @@ final class RenderClinicianSamples extends Command
             File::ensureDirectoryExists($output);
             $renderer = app(PdfRenderer::class);
             foreach ($samples->documents() as $name => $doc) {
+                // A fixed synthetic link exercises the printed caption and QR layout.
+                $share = SharedLeafletLink::forToken($doc->locale, '_'.str_repeat('x', 42), CarbonImmutable::parse('2026-12-24'));
+                $doc = ReviewedDocument::restore(ReviewedDocument::capture($doc), $share);
                 foreach (LeafletFormat::cases() as $format) {
                     $path = "$output/$name-{$format->value}.pdf";
                     File::replace($path, $renderer->render($doc, format: $format));

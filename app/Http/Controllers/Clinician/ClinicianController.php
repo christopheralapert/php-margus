@@ -13,6 +13,7 @@ use App\Services\Clinician\ClinicianLeafletGenerator;
 use App\Services\Clinician\ClinicianUnavailable;
 use App\Services\Clinician\DentalDetails;
 use App\Services\Clinician\GenerationTimeout;
+use App\Services\Clinician\LeafletSharing;
 use App\Services\Clinician\ProcedureEntry;
 use App\Services\Clinician\ReviewEdits;
 use App\Services\Leaflet\PdfFailureResponse;
@@ -29,8 +30,10 @@ use Throwable;
 
 class ClinicianController extends Controller
 {
-    public function __construct(private readonly PdfFailureResponse $pdfFailure)
-    {
+    public function __construct(
+        private readonly PdfFailureResponse $pdfFailure,
+        private readonly LeafletSharing $sharing,
+    ) {
         abort_unless(config('clinician.enabled'), 404);
     }
 
@@ -131,8 +134,11 @@ class ClinicianController extends Controller
         }
 
         $doc = ReviewedDocument::restore($preview['snapshot']);
+        $approved = $this->isApproved($preview)
+            && (config('clinician.share_days') <= 0
+                || $this->sharing->link($preview['share'] ?? null, $preview['locale'], $preview['approved_hash']) !== null);
 
-        return view('clinician.preview', ['doc' => $doc, 'token' => $preview['token'], 'fields' => $editor->fields($doc), 'approved' => $this->isApproved($preview)]);
+        return view('clinician.preview', ['doc' => $doc, 'token' => $preview['token'], 'fields' => $editor->fields($doc), 'approved' => $approved]);
     }
 
     public function update(Request $request, ReviewEdits $editor): RedirectResponse
@@ -167,7 +173,11 @@ class ClinicianController extends Controller
             return redirect()->route('clinician.create')->with('status', __('clinician.expired'));
         }
 
-        $request->session()->put('clinician.approved_hash', ReviewedDocument::hash($preview['snapshot']));
+        $snapshotHash = ReviewedDocument::hash($preview['snapshot']);
+        $request->session()->put([
+            'clinician.share' => $this->sharing->approve($preview['snapshot'], $snapshotHash, $preview['share'] ?? null),
+            'clinician.approved_hash' => $snapshotHash,
+        ]);
 
         return redirect()->route('clinician.review')->with('status', __('clinician.approved'));
     }
@@ -183,7 +193,11 @@ class ClinicianController extends Controller
         }
 
         try {
-            $doc = ReviewedDocument::restore($input['snapshot']);
+            $share = $this->sharing->link($input['share'] ?? null, $input['locale'], $input['approved_hash']);
+            if ($share === null && config('clinician.share_days') > 0) {
+                return redirect()->route('clinician.review')->with('status', __('clinician.approve_first'));
+            }
+            $doc = ReviewedDocument::restore($input['snapshot'], $share);
         } catch (Throwable) {
             return redirect()->route('clinician.create')->with('status', __('clinician.unavailable'));
         }

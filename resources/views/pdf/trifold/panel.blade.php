@@ -2,7 +2,7 @@
 @inject('qr', 'App\Services\Leaflet\QrCodeFactory')
 @php
     $url = $doc->personalized
-        ? route('home', ['locale' => $doc->locale])
+        ? ($doc->share?->url ?? route('home', ['locale' => $doc->locale]))
         : (new \App\Services\Leaflet\OnlineLeafletUrl($doc))->onlineUrl();
     $displayUrl = str_replace('/', '/&#8203;', e(preg_replace('~^https?://~', '', $url)));
     $qrWidth ??= 32;
@@ -64,7 +64,9 @@
     </table>
     <table width="100%" autosize="1" class="qr"><tr>
         <td width="{{ $qrWidth }}mm"><img src="{{ $qr->dataUri($url, quietZone: $doc->personalized) }}" width="{{ $qrWidth }}mm" height="{{ $qrWidth }}mm" alt=""></td>
-        <td class="qr-caption">{{ $t($doc->personalized ? 'pdf.clinician_qr_caption' : 'pdf.qr_caption') }}</td>
+        <td class="qr-caption">{{ $doc->share
+            ? $t('pdf.shared_qr_caption', ['date' => $doc->share->expiresAt->format('d.m.Y')])
+            : $t($doc->personalized ? 'pdf.clinician_qr_caption' : 'pdf.qr_caption') }}</td>
     </tr></table>
     @unless ($doc->personalized)
     <p class="url block"><a href="{{ $url }}">{!! $displayUrl !!}</a></p>

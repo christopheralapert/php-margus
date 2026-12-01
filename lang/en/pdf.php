@@ -16,6 +16,7 @@ return [
     'back_after_hours' => 'After-hours line :phone',
     'qr_caption' => 'Scan: this guide online and ask questions',
     'clinician_qr_caption' => 'Scan: clinic contacts and patient guides',
+    'shared_qr_caption' => 'Scan: these recommendations online (valid until :date)',
     'back_emergency' => 'In an emergency call 112',
     'back_contact' => 'If in doubt, contact the clinic.',
     'created' => 'Created :date · :version',

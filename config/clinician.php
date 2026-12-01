@@ -6,6 +6,7 @@
 return [
     // Master switch; the routes 404 when false.
     'enabled' => (bool) env('CLINICIAN_ENABLED', false),
+    'share_days' => (int) env('CLINICIAN_SHARE_DAYS', 30),
 
     // Which generator to use: 'fake' (deterministic, no network) or 'openai'.
     'provider' => env('CLINICIAN_PROVIDER', 'fake'),

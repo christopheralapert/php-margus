@@ -14,6 +14,9 @@
             <section class="space-y-2">
                 <h2 class="text-xl font-semibold">{{ __('privacy.'.$section.'_title') }}</h2>
                 <p>{{ __('privacy.'.$section, ['months' => $months, 'days' => $days]) }}</p>
+                @if ($section === 'retention')
+                    <p>{{ __('privacy.shared_leaflets') }}</p>
+                @endif
                 @if ($section === 'rights')
                     @auth
                         <a href="{{ route('profile.edit') }}" class="inline-flex min-h-11 items-center font-semibold underline">{{ __('privacy.delete_title') }}</a>

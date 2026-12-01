@@ -35,7 +35,13 @@ final class SecurityHeaders
         $response->headers->set('Content-Security-Policy', "default-src 'self'; script-src {$scripts} 'nonce-".Vite::cspNonce()."'; style-src {$styles}; img-src 'self' data:; connect-src {$connections}; frame-ancestors 'none'; form-action 'self'; base-uri 'self'; object-src 'none'");
         $response->headers->set('X-Frame-Options', 'DENY');
         $response->headers->set('X-Content-Type-Options', 'nosniff');
-        $response->headers->set('Referrer-Policy', 'strict-origin-when-cross-origin');
+        if ($request->routeIs('leaflet.shared')) {
+            $response->headers->set('X-Robots-Tag', 'noindex, nofollow');
+            $response->headers->set('Cache-Control', 'no-store');
+            $response->headers->set('Referrer-Policy', 'no-referrer');
+        } else {
+            $response->headers->set('Referrer-Policy', 'strict-origin-when-cross-origin');
+        }
         $response->headers->set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
         $response->headers->set('Cross-Origin-Opener-Policy', 'same-origin');
 

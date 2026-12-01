@@ -9,6 +9,7 @@ use App\Services\Clinician\ClinicianProcedure;
 use App\Services\Clinician\ClinicianTimelineStep;
 use App\Services\Leaflet\LeafletDocument;
 use App\Services\Leaflet\SharedAdvice;
+use App\Services\Leaflet\SharedLeafletLink;
 use App\Services\Leaflet\ThemeColor;
 use Carbon\CarbonImmutable;
 
@@ -34,7 +35,7 @@ final class ReviewedDocument
         ];
     }
 
-    public static function restore(array $snapshot): LeafletDocument
+    public static function restore(array $snapshot, ?SharedLeafletLink $share = null): LeafletDocument
     {
         $sections = [];
         foreach ($snapshot['sections'] as $section) {
@@ -58,10 +59,11 @@ final class ReviewedDocument
         }
 
         return new LeafletDocument(
-            $snapshot['locale'], $snapshot['firstName'], $snapshot['date'] ? CarbonImmutable::createFromFormat('!Y-m-d', $snapshot['date']) : null,
-            $sections, $general, $sharedKeys, $snapshot['forceDraftMarks'], personalized: true,
+            $snapshot['locale'], $snapshot['firstName'] ?? null, isset($snapshot['date']) ? CarbonImmutable::createFromFormat('!Y-m-d', $snapshot['date']) : null,
+            $sections, $general, $sharedKeys, $snapshot['forceDraftMarks'] ?? false, personalized: true,
             clinicianInstructions: $snapshot['clinicianInstructions'] ?? [],
             reviewFlags: $snapshot['reviewFlags'] ?? [],
+            share: $share,
         );
     }
 

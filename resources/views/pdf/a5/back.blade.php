@@ -2,10 +2,12 @@
 @inject('qrCodes', 'App\Services\Leaflet\QrCodeFactory')
 @php
     $onlineUrl = $doc->personalized
-        ? route('home', ['locale' => $doc->locale])
+        ? ($doc->share?->url ?? route('home', ['locale' => $doc->locale]))
         : (new \App\Services\Leaflet\OnlineLeafletUrl($doc))->onlineUrl();
     $displayUrl = strlen($onlineUrl) > 60 ? preg_replace('~^https?://~', '', $onlineUrl) : $onlineUrl;
-    $qrCaption = __($doc->personalized ? 'pdf.clinician_qr_caption' : 'pdf.qr_caption', [], $doc->locale);
+    $qrCaption = $doc->share
+        ? __('pdf.shared_qr_caption', ['date' => $doc->share->expiresAt->format('d.m.Y')], $doc->locale)
+        : __($doc->personalized ? 'pdf.clinician_qr_caption' : 'pdf.qr_caption', [], $doc->locale);
     $primary = new \App\Services\Leaflet\ThemeColor($settings->get('brand.colors')['primary']);
     $contacts = [
         'phone' => $settings->get('clinic.phone'),

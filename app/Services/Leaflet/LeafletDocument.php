@@ -30,6 +30,7 @@ final readonly class LeafletDocument
         public bool $personalized = false,
         public array $clinicianInstructions = [],
         public array $reviewFlags = [],
+        public ?SharedLeafletLink $share = null,
     ) {}
 
     /** @return array<string, Collection<int, AdviceItem>> */

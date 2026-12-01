@@ -16,6 +16,7 @@ return [
     'back_after_hours' => 'Valveliin :phone',
     'qr_caption' => 'Skaneeri: juhend veebis ja küsi küsimusi',
     'clinician_qr_caption' => 'Skaneeri: kliiniku kontaktid ja patsiendijuhendid',
+    'shared_qr_caption' => 'Skaneeri: need soovitused veebis (kehtib kuni :date)',
     'back_emergency' => 'Hädaolukorras helista 112',
     'back_contact' => 'Kahtluse korral võta ühendust kliinikuga.',
     'created' => 'Koostatud :date · :version',

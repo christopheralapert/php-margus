@@ -58,20 +58,7 @@
         <a href="#edit-leaflet" @click="$refs.editor.open = true" class="inline-flex min-h-11 items-center rounded font-semibold text-brand-primary underline">{{ __('clinician.edit_sections') }}</a>
     </div>
 
-    @if ($doc->clinicianInstructions)
-        <section aria-labelledby="dentist-instructions" class="mt-5 rounded-xl border border-slate-200 bg-brand-soft p-4 sm:p-5">
-            <h2 id="dentist-instructions" class="text-xl font-semibold">{{ __('clinician.pdf.heading') }}</h2>
-            <dl class="mt-3 space-y-3 break-words">
-                @foreach ($doc->clinicianInstructions as $instruction)
-                    <div>
-                        <dt class="font-semibold">{{ $instruction['label'] }}</dt>
-                        <dd class="whitespace-pre-wrap">{{ $instruction['text'] }}</dd>
-                    </div>
-                @endforeach
-            </dl>
-        </section>
-    @endif
-
+    @include('leaflet._dentist-instructions')
     @include('leaflet._content')
 
     <details id="edit-leaflet" x-ref="editor" class="mt-8 rounded-xl border border-slate-300 p-4" @if ($errors->any()) open @endif>
