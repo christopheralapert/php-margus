@@ -33,6 +33,9 @@ final class TrifoldRenderer
         $sheetCss = $css.($printMode ? "\n@page { size: 297mm 210mm; sheet-size: 317mm 230mm; marks: crop; }" : '');
         $mpdf->WriteHTML($sheetCss, HTMLParserMode::HEADER_CSS);
         $panels = $this->balanceTopics($doc, $this->panels($doc), $css);
+        if ($doc->personalized) {
+            $panels = $this->balanceTimeline($doc, $panels, $css);
+        }
         $continuations = [];
         $padding = config('leaflet.trifold.padding');
         foreach (['outside', 'inside'] as $side => $key) {
@@ -52,7 +55,7 @@ final class TrifoldRenderer
             foreach (config('leaflet.trifold.'.$key) as $index => $width) {
                 $kind = array_keys($panels)[$side * 3 + $index];
                 $contentWidth = $width - 2 * $padding;
-                $panel = $doc->personalized && $kind !== 'cover'
+                $panel = $doc->personalized
                     ? $this->panelLayout($doc, $kind, $panels[$kind], $contentWidth, $css)->Output('', Destination::STRING_RETURN)
                     : $this->fit($doc, $kind, $panels[$kind], $contentWidth, $css);
                 // Import the measured normal-flow panel at 1:1 scale. Positioned
@@ -171,10 +174,11 @@ final class TrifoldRenderer
     {
         $settings = $this->settings;
         $followUps ??= $kind === 'topics' ? $doc->sections : [];
-        $artWidth ??= count($doc->sections) > 1 ? 40 : 60;
+        $artWidth ??= $doc->personalized ? 28 : (count($doc->sections) > 1 ? 40 : 60);
         $html = view('pdf.trifold.panel', compact('doc', 'settings', 'kind', 'blocks', 'truncated', 'followUps', 'artWidth'))->render();
         $padding = config('leaflet.trifold.padding');
-        $panel = $this->sheet(['format' => [$width, 210], 'margin_top' => $padding, 'margin_bottom' => $padding]);
+        $bottom = $doc->personalized && $kind === 'cover' ? 16 : $padding;
+        $panel = $this->sheet(['format' => [$width, 210], 'margin_top' => $padding, 'margin_bottom' => $bottom]);
         $panel->WriteHTML($css, HTMLParserMode::HEADER_CSS);
         $panel->WriteHTML($html, HTMLParserMode::HTML_BODY);
 
@@ -198,6 +202,28 @@ final class TrifoldRenderer
             }
             $panels['cards'] = $cards;
             $panels['topics'] = array_values(array_filter($panels['topics'], fn (array $block): bool => $block['group'] !== $group));
+        }
+
+        return $panels;
+    }
+
+    private function balanceTimeline(LeafletDocument $doc, array $panels, string $css): array
+    {
+        $widths = config('leaflet.trifold.inside');
+        $padding = 2 * config('leaflet.trifold.padding');
+        if (count($doc->sections) < 2 || $this->fits($this->panelLayout($doc, 'timeline', $panels['timeline'], $widths[0] - $padding, $css))) {
+            return $panels;
+        }
+
+        // Move the final treatment's timeline as a unit when it fits above the cards.
+        $group = $panels['timeline'][array_key_last($panels['timeline'])]['group'];
+        $moving = array_filter($panels['timeline'], fn (array $block): bool => $block['group'] === $group);
+        $remaining = array_filter($panels['timeline'], fn (array $block): bool => $block['group'] !== $group);
+        $cards = [['group' => 'timeline', 'timeline' => $moving], ...$panels['cards']];
+        if ($this->fits($this->panelLayout($doc, 'timeline', $remaining, $widths[0] - $padding, $css))
+            && $this->fits($this->panelLayout($doc, 'cards', $cards, $widths[1] - $padding, $css))) {
+            $panels['timeline'] = $remaining;
+            $panels['cards'] = $cards;
         }
 
         return $panels;
@@ -247,6 +273,10 @@ final class TrifoldRenderer
             }
         }
         $order = array_flip(['pain', 'eating', 'hygiene', 'activity', 'sleep']);
+        if ($doc->personalized) {
+            // These topic paragraphs share a panel without procedure labels.
+            $panels['topics'] = array_unique($panels['topics'], SORT_REGULAR);
+        }
         usort($panels['topics'], fn (array $a, array $b): int => $order[$a['group']] <=> $order[$b['group']]);
 
         return $panels;

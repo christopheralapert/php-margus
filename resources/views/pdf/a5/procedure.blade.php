@@ -1,4 +1,5 @@
 @inject('icons', 'App\Services\Leaflet\PdfIcons')
+@if ($doc->personalized)<div class="clinician-procedure">@endif
 @include('pdf.a5.section-band', [
     'bandIcon' => $icons->category($procedure->category->slug, $theme->base()),
     'bandLabel' => $doc->text($procedure->category, 'name'),
@@ -10,3 +11,4 @@
     @include('pdf.a5.cards')
     @include('pdf.a5.topics')
 @endunless
+@if ($doc->personalized)</div>@endif

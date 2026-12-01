@@ -79,7 +79,8 @@ final class OutputEncodingTest extends SecurityTestCase
             'pdf/a5/cards.blade.php' => 1, 'pdf/a5/cover.blade.php' => 1, 'pdf/a5/followup.blade.php' => 1,
             'pdf/a5/general-topic-row.blade.php' => 1, 'pdf/a5/general.blade.php' => 1, 'pdf/a5/icons.blade.php' => 3,
             'pdf/a5/redflag.blade.php' => 5, 'pdf/a5/section-band.blade.php' => 1, 'pdf/a5/topics.blade.php' => 3,
-            'pdf/a5/timeline-step.blade.php' => 1, 'pdf/a5/timeline.blade.php' => 1, 'pdf/trifold/panel.blade.php' => 12,
+            'pdf/a5/timeline-step.blade.php' => 1, 'pdf/a5/timeline.blade.php' => 1,
+            'pdf/trifold/panel.blade.php' => 11, 'pdf/trifold/timeline.blade.php' => 1,
         ];
         $actual = [];
         foreach (File::allFiles(resource_path('views')) as $file) {

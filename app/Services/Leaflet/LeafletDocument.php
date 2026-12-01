@@ -88,6 +88,18 @@ final readonly class LeafletDocument
         return __('wizard.leaflet_title', [], $this->locale);
     }
 
+    public function treatmentTeeth(): ?string
+    {
+        $label = __('clinician.pdf.teeth', [], $this->locale);
+        foreach ($this->clinicianInstructions as $instruction) {
+            if ($instruction['label'] === $label && preg_match('/\A\d{2}(?:, \d{2})*\z/', $instruction['text'])) {
+                return __('clinician.pdf.'.(str_contains($instruction['text'], ',') ? 'multiple_teeth' : 'single_tooth'), ['teeth' => $instruction['text']], $this->locale);
+            }
+        }
+
+        return null;
+    }
+
     public function formattedDate(): ?string
     {
         return DateFormat::date($this->date, $this->locale);

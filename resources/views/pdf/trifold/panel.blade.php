@@ -9,6 +9,9 @@
     $groups = collect($blocks)->groupBy('group');
 @endphp
 @if ($kind === 'cover')
+    @if ($doc->personalized)
+        <div class="clinician-cover">
+    @endif
     <div class="cover-logo">
         @if (is_file(public_path($settings->get('brand.logo_path'))))
             <img src="{{ public_path($settings->get('brand.logo_path')) }}" width="32mm" alt="">
@@ -20,15 +23,26 @@
     @if ($artWidth && $art && is_file(public_path($art)))
         <div class="cover-art"><img src="{{ public_path($art) }}" width="{{ $artWidth }}mm" alt=""></div>
     @endif
-    <h1>{{ $t('pdf.title') }}</h1>
-    @foreach ($doc->sections as ['procedure' => $procedure, 'theme' => $procedureTheme])
-        <div class="chip">{!! $icons->dot($procedureTheme->base(), 3) !!} {{ $doc->text($procedure, 'name') }}</div>
-    @endforeach
-    <div class="cover-details cover-sub">
-        @if ($doc->firstName)<p>{{ $t('pdf.recipient', ['name' => $doc->firstName]) }}</p>@endif
-        @if ($doc->date)<p>{{ $doc->formattedDate() }}</p>@endif
-    </div>
+    @if ($doc->personalized)
+        <p>{{ $t('pdf.title') }}</p>
+        <h1 style="color: {{ $primary->dark() }};">@include('pdf.clinician-title')</h1>
+    @else
+        <h1>{{ $t('pdf.title') }}</h1>
+        @foreach ($doc->sections as ['procedure' => $procedure, 'theme' => $procedureTheme])
+            <div class="chip">{!! $icons->dot($procedureTheme->base(), 3) !!} {{ $doc->text($procedure, 'name') }}</div>
+        @endforeach
+    @endif
+    @if ($doc->firstName || $doc->date || ! $doc->personalized)
+        <div class="cover-details cover-sub">
+            @if ($doc->firstName)<p>{{ $t('pdf.recipient', ['name' => $doc->firstName]) }}</p>@endif
+            @if ($doc->date)<p>{{ $doc->formattedDate() }}</p>@endif
+        </div>
+    @endif
+    @include('pdf.clinician-instructions')
     @if ($doc->showDraftMarks())<div class="notice">{{ $t('pdf.draft_notice') }}</div>@endif
+    @if ($doc->personalized)
+        </div>
+    @endif
 @elseif ($kind === 'back')
     <div class="back-logo">
         @if (is_file(public_path($settings->get('brand.logo_path'))))
@@ -77,26 +91,13 @@
         </div>
     </div>
 @elseif ($kind === 'timeline')
-    <h2 style="color: {{ $theme->dark() }};">{{ $t('pdf.recovery_timeline') }}</h2>
-    @foreach ($groups as $items)
-        @if (count($doc->sections) > 1)<p class="strong block" style="color: {{ $items->first()['theme']->dark() }};">{{ $items->first()['heading'] }}</p>@endif
-        @foreach ($items as $block)
-            @if (isset($block['summary']))
-                <p class="block">{{ $block['summary'] }}</p>
-                @continue
-            @endif
-            <div class="timeline-step" style="border-color: {{ $block['theme']->base() }};">
-                <table width="100%" autosize="1" class="heading"><tr>
-                    <td width="9mm">{!! $icons->timelineCircle(min(4, $block['number']), $block['theme']) !!}</td>
-                    <td style="background-color: {{ $block['theme']->tint() }}; color: {{ $block['theme']->dark() }}; padding: 2mm; font-weight: bold;">{{ $block['label'] }}</td>
-                </tr></table>
-                <p class="strong copy">{{ $block['title'] }}</p>
-                <p>{{ $block['text'] }}</p>
-            </div>
-        @endforeach
-    @endforeach
+    @include('pdf.trifold.timeline')
 @elseif ($kind === 'cards' || $kind === 'topics')
     @foreach ($groups as $group => $items)
+        @if ($group === 'timeline')
+            @include('pdf.trifold.timeline', ['groups' => collect($items->first()['timeline'])->groupBy('group')])
+            @continue
+        @endif
         @php
             $isCard = in_array($group, ['do', 'dont'], true);
             $colors = $isCard ? config('leaflet.colors.'.$group) : null;

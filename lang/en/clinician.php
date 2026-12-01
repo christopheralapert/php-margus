@@ -14,6 +14,8 @@ return [
     'pdf' => [
         'heading' => 'Your dentist’s instructions',
         'teeth' => 'Treated teeth',
+        'single_tooth' => 'tooth :teeth',
+        'multiple_teeth' => 'teeth :teeth',
         'medication' => 'Medication instructions',
         'follow_up' => 'Follow-up',
         'notes' => 'Additional instructions',

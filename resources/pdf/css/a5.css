@@ -1,5 +1,18 @@
 @page cover { odd-footer-name: _blank; even-footer-name: _blank; }
 .cover { page: cover; }
+.clinician-hero td { padding: 5mm; vertical-align: middle; }
+.clinician-hero h1 { font-family: nunito; font-size: 21pt; line-height: 25pt; margin: 2mm 0 0; }
+.clinician-instruction { border-left: 1mm solid; padding: 1.5mm 4mm; page-break-inside: avoid; }
+.clinician-instruction h2 { margin: 2mm 0 3mm; }
+.clinician-instruction p { margin: 0 0 1mm; }
+.clinician-procedure .mb-s6 { margin-bottom: 3mm; }
+.clinician-procedure .section-band, .clinician-procedure .advice-card { padding: 3mm; margin-bottom: 3mm; }
+.clinician-procedure .procedure-header td { height: 13mm; }
+.clinician-procedure .timeline-step .timeline-phase { padding-bottom: 1mm; }
+.clinician-procedure .timeline-step .timeline-copy { padding-bottom: 1mm; }
+.clinician-warning .redflag-item .redflag-group { padding-top: 1.5mm; }
+.clinician-warning .followup-box { padding: 2mm 4mm; margin-bottom: 1mm; }
+.clinician-warning .followup-box p { margin-bottom: 0; }
 body { font-family: sourcesans3; font-size: 10.5pt; line-height: 15pt; color: #1F2937; }
 p { margin: 0 0 3mm; }
 .cover-title { font-family: nunito; font-size: 30pt; line-height: 34pt; font-weight: bold; }

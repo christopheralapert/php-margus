@@ -14,6 +14,8 @@ return [
     'pdf' => [
         'heading' => 'Sinu hambaarsti juhised',
         'teeth' => 'Ravitud hambad',
+        'single_tooth' => 'hammas :teeth',
+        'multiple_teeth' => 'hambad :teeth',
         'medication' => 'Ravimite kasutamise juhised',
         'follow_up' => 'Järelkontroll',
         'notes' => 'Lisajuhised',

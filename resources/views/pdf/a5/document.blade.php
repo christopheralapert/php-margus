@@ -18,7 +18,11 @@
     </htmlpageheader>
 
     @unless ($categoryProof ?? false)
-        @include('pdf.a5.cover')
+        @if ($doc->personalized)
+            @include('pdf.a5.clinician-cover')
+        @else
+            @include('pdf.a5.cover')
+        @endif
         @if ($doc->general() !== [])
             <pagebreak page-selector="general" />
             @include('pdf.a5.general', ['isGeneral' => true])
