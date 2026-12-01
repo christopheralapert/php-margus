@@ -5,7 +5,7 @@
             <h2 style="color: {{ $theme->dark() }}">{{ __('enums.advice_section.'.$adviceSection->value, [], $doc->locale) }}</h2>
             <ul>
                 @foreach ($items as $item)
-                    <li>{{ $item->getTranslation('text', $doc->locale) }}</li>
+                    <li>{{ $doc->text($item, 'text') }}</li>
                 @endforeach
             </ul>
         </div>

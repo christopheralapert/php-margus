@@ -13,4 +13,9 @@ enum TimelinePhase: string
     {
         return __('enums.timeline_phase.'.$this->value);
     }
+
+    public function pdfLabel(string $locale): string
+    {
+        return __('pdf.timeline_phase.'.$this->value, [], $locale);
+    }
 }

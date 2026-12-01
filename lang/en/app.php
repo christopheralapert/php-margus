@@ -1,6 +1,7 @@
 <?php
 
 return [
+    'demo_environment' => 'Demonstration environment',
     'account_navigation' => 'Open account navigation',
     'language' => 'Language',
     'languages' => [

@@ -7,6 +7,8 @@ use App\Services\Chat\AnthropicLlmClient;
 use App\Services\Chat\ChatUnavailable;
 use App\Services\Chat\FakeLlmClient;
 use App\Services\Chat\LlmClient;
+use App\Services\Clinician\ClinicianLeafletGenerator;
+use App\Services\Clinician\FakeClinicianGenerator;
 use App\Services\Leaflet\PdfIcons;
 use App\Services\Leaflet\PdfRenderer;
 use App\Services\Leaflet\RendersPdf;
@@ -32,6 +34,10 @@ class AppServiceProvider extends ServiceProvider
             'anthropic' => new AnthropicLlmClient,
             default => throw new ChatUnavailable,
         });
+        // Clinician generator: the 'openai' arm is added by the backend task.
+        $this->app->bind(ClinicianLeafletGenerator::class, fn ($app) => $app->make(match (config('clinician.provider')) {
+            'fake' => FakeClinicianGenerator::class, 'openai' => 'App\\Services\\Clinician\\OpenAiClinicianGenerator', default => throw new ('App\\Services\\Clinician\\ClinicianUnavailable')
+        }));
     }
 
     /**

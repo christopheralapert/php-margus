@@ -8,13 +8,13 @@
                     <h2 class="text-2xl font-semibold">{{ __('pdf.general_advice', [], $doc->locale) }}</h2>
                     <ul class="mt-3 flex flex-wrap gap-3">
                         @foreach ($doc->sections as $covered)
-                            <li class="flex items-center gap-2 font-semibold"><span aria-hidden="true" class="h-3 w-3 rounded-full" style="background-color: {{ $covered['theme']->base() }}"></span>{{ $covered['procedure']->getTranslation('name', $doc->locale) }}</li>
+                            <li class="flex items-center gap-2 font-semibold"><span aria-hidden="true" class="h-3 w-3 rounded-full" style="background-color: {{ $covered['theme']->base() }}"></span>{{ $doc->text($covered['procedure'], 'name') }}</li>
                         @endforeach
                     </ul>
                 </header>
                 <div class="space-y-8 p-6 sm:p-8">
                     @foreach ($doc->general() as $section => $items)
-                        @php($paragraphs = $section === 'pain' ? (collect($advice->topics(null, $doc->locale, $doc))->firstWhere('section', 'pain')['paragraphs'] ?? []) : $items->map(fn ($item) => $item->getTranslation('text', $doc->locale)))
+                        @php($paragraphs = $section === 'pain' ? (collect($advice->topics(null, $doc->locale, $doc))->firstWhere('section', 'pain')['paragraphs'] ?? []) : $items->map(fn ($item) => $doc->text($item, 'text')))
                         <div>
                             <h3 class="text-xl font-semibold">{{ __('enums.advice_section.'.$section, [], $doc->locale) }}</h3>
                             <ul class="mt-3 list-disc space-y-2 pl-5 leading-relaxed">
@@ -28,8 +28,8 @@
         @foreach ($doc->sections as ['procedure' => $procedure, 'theme' => $theme])
             <section class="overflow-hidden rounded-xl border border-slate-200">
                 <header class="p-6 sm:p-8" style="background-color: {{ $theme->tint() }}; color: {{ $theme->dark() }}">
-                    <h2 class="break-words text-2xl font-semibold">{{ $procedure->getTranslation('name', $doc->locale) }}</h2>
-                    <p class="mt-3 leading-relaxed text-brand-ink">{{ $procedure->getTranslation('summary', $doc->locale) }}</p>
+                    <h2 class="break-words text-2xl font-semibold">{{ $doc->text($procedure, 'name') }}</h2>
+                    <p class="mt-3 leading-relaxed text-brand-ink">{{ $doc->text($procedure, 'summary') }}</p>
                 </header>
                 <div class="space-y-8 p-6 sm:p-8">
                     @if ($procedure->timelineSteps->isNotEmpty())
@@ -38,8 +38,8 @@
                             <ol class="mt-4 space-y-5">
                                 @foreach ($procedure->timelineSteps as $step)
                                     <li>
-                                        <p class="font-semibold" style="color: {{ $theme->dark() }}">{{ $step->getTranslation('marker', $doc->locale) }} · {{ $step->getTranslation('title', $doc->locale) }}</p>
-                                        <p class="mt-1 whitespace-pre-line leading-relaxed">{{ $step->getTranslation('body', $doc->locale) }}</p>
+                                        <p class="font-semibold" style="color: {{ $theme->dark() }}">{{ $doc->text($step, 'marker') }} · {{ $doc->text($step, 'title') }}</p>
+                                        <p class="mt-1 whitespace-pre-line leading-relaxed">{{ $doc->text($step, 'body') }}</p>
                                     </li>
                                 @endforeach
                             </ol>
@@ -48,7 +48,7 @@
                     @foreach (\App\Enums\AdviceSection::cases() as $adviceSection)
                         @php($items = $doc->advice($procedure, $adviceSection))
                         @if ($items->isNotEmpty() || $adviceSection === \App\Enums\AdviceSection::RedFlag)
-                            @php($paragraphs = $adviceSection === \App\Enums\AdviceSection::Pain ? (collect($advice->topics($procedure, $doc->locale, $doc))->firstWhere('section', 'pain')['paragraphs'] ?? []) : $items->map(fn ($item) => $item->getTranslation('text', $doc->locale)))
+                            @php($paragraphs = $adviceSection === \App\Enums\AdviceSection::Pain ? (collect($advice->topics($procedure, $doc->locale, $doc))->firstWhere('section', 'pain')['paragraphs'] ?? []) : $items->map(fn ($item) => $doc->text($item, 'text')))
                             <div @if ($adviceSection === \App\Enums\AdviceSection::RedFlag) data-red-flags class="rounded-xl border border-red-300 bg-red-50 p-5 text-red-900" @endif>
                                 <h3 class="text-xl font-semibold">
                                     @if ($adviceSection === \App\Enums\AdviceSection::Do)<svg aria-hidden="true" class="inline h-6 w-6 text-green-700" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m5 12 4 4L19 6" /></svg>@endif
@@ -62,10 +62,10 @@
                             </div>
                         @endif
                     @endforeach
-                    @if ($procedure->getTranslation('follow_up', $doc->locale))
+                    @if ($doc->text($procedure, 'follow_up'))
                         <div>
                             <h3 class="text-xl font-semibold">{{ __('wizard.follow_up') }}</h3>
-                            <p class="mt-3 whitespace-pre-line leading-relaxed">{{ $procedure->getTranslation('follow_up', $doc->locale) }}</p>
+                            <p class="mt-3 whitespace-pre-line leading-relaxed">{{ $doc->text($procedure, 'follow_up') }}</p>
                         </div>
                     @endif
                 </div>

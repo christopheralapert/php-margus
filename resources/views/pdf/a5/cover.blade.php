@@ -58,7 +58,7 @@
     <div class="cover-title mb-s4">{{ __('pdf.title', [], $doc->locale) }}</div>
     <table width="100%" autosize="1" class="cover-procedures">
         @foreach ($doc->sections as ['procedure' => $procedure, 'theme' => $theme])
-            <tr><td width="7mm">{!! $icons->dot($theme->base()) !!}</td><td>{{ $procedure->getTranslation('name', $doc->locale) }}</td></tr>
+            <tr><td width="7mm">{!! $icons->dot($theme->base()) !!}</td><td>{{ $doc->text($procedure, 'name') }}</td></tr>
         @endforeach
     </table>
     @if ($doc->firstName || $doc->date)

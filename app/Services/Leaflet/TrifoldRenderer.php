@@ -3,6 +3,7 @@
 namespace App\Services\Leaflet;
 
 use App\Enums\AdviceSection;
+use App\Services\Clinician\ClinicianTimelineStep;
 use App\Support\Settings;
 use Mpdf\HTMLParserMode;
 use Mpdf\Mpdf;
@@ -20,7 +21,7 @@ final class TrifoldRenderer
         $css = file_get_contents(resource_path('pdf/css/trifold.css'));
         $mpdf = $this->sheet(printMode: $printMode);
         $offset = $printMode ? 10 : 0;
-        $names = implode(', ', array_map(fn (array $section): string => $section['procedure']->getTranslation('name', $doc->locale), $doc->sections));
+        $names = implode(', ', array_map(fn (array $section): string => $doc->text($section['procedure'], 'name'), $doc->sections));
         $mpdf->SetTitle(__('pdf.metadata_title', ['procedures' => $names], $doc->locale));
         $mpdf->SetSubject(__('pdf.subject', [], $doc->locale));
         $mpdf->SetAuthor($this->settings->localized('clinic.name', $doc->locale) ?? '');
@@ -32,7 +33,9 @@ final class TrifoldRenderer
         }
         $sheetCss = $css.($printMode ? "\n@page { size: 297mm 210mm; sheet-size: 317mm 230mm; marks: crop; }" : '');
         $mpdf->WriteHTML($sheetCss, HTMLParserMode::HEADER_CSS);
-        $panels = $this->balanceTopics($doc, $this->panels($doc), $css);
+        $panels = $this->panels($doc);
+        $clinicianPanels = $doc->personalized ? app(ClinicianTrifold::class)->layout($doc, $panels, $css) : null;
+        $panels = $doc->personalized ? $panels : $this->balanceTopics($doc, $panels, $css);
         $padding = config('leaflet.trifold.padding');
         foreach (['outside', 'inside'] as $side => $key) {
             // HTML page creation applies @page sheet-size and crop marks.
@@ -51,7 +54,7 @@ final class TrifoldRenderer
             foreach (config('leaflet.trifold.'.$key) as $index => $width) {
                 $kind = array_keys($panels)[$side * 3 + $index];
                 $contentWidth = $width - 2 * $padding;
-                $panel = $this->fit($doc, $kind, $panels[$kind], $contentWidth, $css);
+                $panel = $clinicianPanels[$kind] ?? $this->fit($doc, $kind, $panels[$kind], $contentWidth, $css);
                 // Import the measured normal-flow panel at 1:1 scale. Positioned
                 // HTML uses mPDF's header/footer mode, which suppresses margins.
                 $mpdf->setSourceFile(StreamReader::createByString($panel));
@@ -155,10 +158,11 @@ final class TrifoldRenderer
     {
         $settings = $this->settings;
         $followUps ??= $kind === 'topics' ? $doc->sections : [];
-        $artWidth ??= count($doc->sections) > 1 ? 40 : 60;
+        $artWidth ??= $doc->personalized ? 28 : (count($doc->sections) > 1 ? 40 : 60);
         $html = view('pdf.trifold.panel', compact('doc', 'settings', 'kind', 'blocks', 'truncated', 'followUps', 'artWidth'))->render();
         $padding = config('leaflet.trifold.padding');
-        $panel = $this->sheet(['format' => [$width, 210], 'margin_top' => $padding, 'margin_bottom' => $padding]);
+        $bottom = $doc->personalized && $kind === 'cover' ? 16 : $padding;
+        $panel = $this->sheet(['format' => [$width, 210], 'margin_top' => $padding, 'margin_bottom' => $bottom]);
         $panel->WriteHTML($css, HTMLParserMode::HEADER_CSS);
         $panel->WriteHTML($html, HTMLParserMode::HTML_BODY);
 
@@ -191,26 +195,43 @@ final class TrifoldRenderer
     {
         $panels = ['redflags' => [], 'back' => [], 'cover' => [], 'timeline' => [], 'cards' => [], 'topics' => []];
         foreach ($this->advice->redFlags($doc) as $flag) {
-            $panels['redflags'][] = ['theme' => $flag['theme'], 'group' => $flag['procedure']?->id ?? 'general', 'heading' => $flag['procedure']?->getTranslation('name', $doc->locale), 'text' => $flag['item']->getTranslation('text', $doc->locale)];
+            $panels['redflags'][] = ['theme' => $flag['theme'], 'group' => $flag['procedure']?->id ?? 'general', 'heading' => $doc->text($flag['procedure'], 'name'), 'text' => $doc->text($flag['item'], 'text')];
         }
         foreach ($doc->sections as ['procedure' => $procedure, 'theme' => $theme]) {
+            if ($doc->personalized) {
+                $summary = $doc->text($procedure, 'summary');
+                $short = $procedure->isTranslatableAttribute('summary_short')
+                    ? $doc->text($procedure, 'summary_short', useFallbackLocale: false)
+                    : null;
+                if (filled($summary) || filled($short)) {
+                    $panels['timeline'][] = ['theme' => $theme, 'group' => $procedure->id, 'heading' => $doc->text($procedure, 'name'), 'summary' => $summary, 'short' => $short];
+                }
+            }
             foreach ($procedure->timelineSteps as $index => $step) {
-                $panels['timeline'][] = ['theme' => $theme, 'number' => $index + 1, 'title' => $step->getTranslation('title', $doc->locale), 'group' => $procedure->id, 'heading' => $procedure->getTranslation('name', $doc->locale), 'label' => $step->getTranslation('marker', $doc->locale), 'text' => $step->getTranslation('body', $doc->locale)];
+                $panels['timeline'][] = [
+                    'theme' => $theme, 'number' => $index + 1, 'title' => $doc->text($step, 'title'), 'group' => $procedure->id,
+                    'heading' => $doc->text($procedure, 'name'), 'label' => $step->phase->pdfLabel($doc->locale), 'text' => $doc->text($step, 'body'),
+                    'short' => $step instanceof ClinicianTimelineStep ? $doc->text($step, 'short', useFallbackLocale: false) : null,
+                ];
             }
         }
         foreach (['do', 'dont'] as $section) {
-            $items = $doc->general()[$section] ?? collect();
+            $sources = [$doc->general()[$section] ?? collect()];
             foreach ($doc->sections as ['procedure' => $procedure]) {
-                $items = $items->concat($doc->advice($procedure, AdviceSection::from($section)));
+                $sources[] = $doc->advice($procedure, AdviceSection::from($section));
             }
-            foreach ($items as $item) {
-                if (trim($item->getTranslation('text', $doc->locale)) === '') {
-                    continue;
+            foreach ($sources as $index => $items) {
+                foreach ($items->values() as $position => $item) {
+                    if (trim($doc->text($item, 'text')) === '') {
+                        continue;
+                    }
+                    $panels['cards'][] = [
+                        'group' => $section, 'heading' => __('pdf.cards.'.$section, [], $doc->locale),
+                        'text' => $doc->text($item, 'text'),
+                        'merge_key' => $item->merge_key,
+                        'priority' => $index === 0 ? -1 : $position,
+                    ];
                 }
-                $panels['cards'][] = [
-                    'group' => $section, 'heading' => __('pdf.cards.'.$section, [], $doc->locale),
-                    'text' => $item->getTranslation('text', $doc->locale),
-                ];
             }
         }
 

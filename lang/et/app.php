@@ -1,6 +1,7 @@
 <?php
 
 return [
+    'demo_environment' => 'Demokeskkond',
     'account_navigation' => 'Ava konto menüü',
     'language' => 'Keel',
     'languages' => [

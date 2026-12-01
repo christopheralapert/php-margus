@@ -45,3 +45,19 @@ services:
         sync: false
       - key: DEMO_ADMIN_PASSWORD
         sync: false
+      # Clinician AI leaflet generator (dental-first). OPENAI_API_KEY is set in
+      # the Render dashboard only (sync: false) and never committed.
+      - key: CLINICIAN_ENABLED
+        value: "true"
+      - key: CLINICIAN_PROVIDER
+        value: openai
+      - key: OPENAI_MODEL
+        value: gpt-4.1-mini
+      - key: OPENAI_TIMEOUT
+        value: "30"
+      - key: OPENAI_API_KEY
+        sync: false
+      # QR web copies of approved leaflets (the free plan's disk resets on
+      # redeploy/restart, so links also end then).
+      - key: CLINICIAN_SHARE_DAYS
+        value: "30"

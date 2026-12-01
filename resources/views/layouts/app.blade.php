@@ -30,7 +30,8 @@
             <main id="main" tabindex="-1">
                 {{ $slot }}
             </main>
-            <footer class="mx-auto max-w-7xl px-4 py-6"><a href="{{ route('privacy') }}" class="inline-flex min-h-11 items-center underline">{{ __('privacy.title') }}</a></footer>
+            <footer class="mx-auto max-w-7xl px-4 py-6"><a href="{{ route('privacy') }}" class="inline-flex min-h-11 items-center underline">{{ __('privacy.title') }}</a>    <x-demo-indicator />
+    </footer>
         </div>
     </body>
 </html>
