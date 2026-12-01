@@ -32,11 +32,9 @@ final class TrifoldRenderer
         }
         $sheetCss = $css.($printMode ? "\n@page { size: 297mm 210mm; sheet-size: 317mm 230mm; marks: crop; }" : '');
         $mpdf->WriteHTML($sheetCss, HTMLParserMode::HEADER_CSS);
-        $panels = $this->balanceTopics($doc, $this->panels($doc), $css);
-        if ($doc->personalized) {
-            $panels = $this->balanceTimeline($doc, $panels, $css);
-        }
-        $continuations = [];
+        $panels = $this->panels($doc);
+        $clinicianPanels = $doc->personalized ? app(ClinicianTrifold::class)->layout($doc, $panels, $css) : null;
+        $panels = $doc->personalized ? $panels : $this->balanceTopics($doc, $panels, $css);
         $padding = config('leaflet.trifold.padding');
         foreach (['outside', 'inside'] as $side => $key) {
             // HTML page creation applies @page sheet-size and crop marks.
@@ -55,17 +53,12 @@ final class TrifoldRenderer
             foreach (config('leaflet.trifold.'.$key) as $index => $width) {
                 $kind = array_keys($panels)[$side * 3 + $index];
                 $contentWidth = $width - 2 * $padding;
-                $panel = $doc->personalized
-                    ? $this->panelLayout($doc, $kind, $panels[$kind], $contentWidth, $css)->Output('', Destination::STRING_RETURN)
-                    : $this->fit($doc, $kind, $panels[$kind], $contentWidth, $css);
+                $panel = $clinicianPanels[$kind] ?? $this->fit($doc, $kind, $panels[$kind], $contentWidth, $css);
                 // Import the measured normal-flow panel at 1:1 scale. Positioned
                 // HTML uses mPDF's header/footer mode, which suppresses margins.
-                $pageCount = $mpdf->setSourceFile(StreamReader::createByString($panel));
+                $mpdf->setSourceFile(StreamReader::createByString($panel));
                 $template = $mpdf->importPage(1);
                 $mpdf->useTemplate($template, $left + $padding + $offset, $offset, $contentWidth, 210);
-                for ($page = 2; $page <= $pageCount; $page++) {
-                    $continuations[$page][$key][] = [$mpdf->importPage($page), $left + $padding + $offset, $offset, $contentWidth, 210];
-                }
                 if ($kind === 'cover') {
                     // Top-level decoration: mPDF cannot position nested blocks.
                     $primary = $this->settings->get('brand.colors')['primary'];
@@ -84,16 +77,6 @@ final class TrifoldRenderer
         }
         if ($mpdf->page !== 2) {
             throw new RuntimeException('Tri-fold layout must have exactly two pages.');
-        }
-
-        ksort($continuations);
-        foreach ($continuations as $sides) {
-            foreach (['outside', 'inside'] as $side) {
-                $mpdf->AddPage();
-                foreach ($sides[$side] ?? [] as $panel) {
-                    $mpdf->useTemplate(...$panel);
-                }
-            }
         }
 
         return $mpdf->Output('', Destination::STRING_RETURN);
@@ -207,28 +190,6 @@ final class TrifoldRenderer
         return $panels;
     }
 
-    private function balanceTimeline(LeafletDocument $doc, array $panels, string $css): array
-    {
-        $widths = config('leaflet.trifold.inside');
-        $padding = 2 * config('leaflet.trifold.padding');
-        if (count($doc->sections) < 2 || $this->fits($this->panelLayout($doc, 'timeline', $panels['timeline'], $widths[0] - $padding, $css))) {
-            return $panels;
-        }
-
-        // Move the final treatment's timeline as a unit when it fits above the cards.
-        $group = $panels['timeline'][array_key_last($panels['timeline'])]['group'];
-        $moving = array_filter($panels['timeline'], fn (array $block): bool => $block['group'] === $group);
-        $remaining = array_filter($panels['timeline'], fn (array $block): bool => $block['group'] !== $group);
-        $cards = [['group' => 'timeline', 'timeline' => $moving], ...$panels['cards']];
-        if ($this->fits($this->panelLayout($doc, 'timeline', $remaining, $widths[0] - $padding, $css))
-            && $this->fits($this->panelLayout($doc, 'cards', $cards, $widths[1] - $padding, $css))) {
-            $panels['timeline'] = $remaining;
-            $panels['cards'] = $cards;
-        }
-
-        return $panels;
-    }
-
     private function panels(LeafletDocument $doc): array
     {
         $panels = ['redflags' => [], 'back' => [], 'cover' => [], 'timeline' => [], 'cards' => [], 'topics' => []];
@@ -240,22 +201,26 @@ final class TrifoldRenderer
                 $panels['timeline'][] = ['theme' => $theme, 'group' => $procedure->id, 'heading' => $doc->text($procedure, 'name'), 'summary' => $doc->text($procedure, 'summary')];
             }
             foreach ($procedure->timelineSteps as $index => $step) {
-                $panels['timeline'][] = ['theme' => $theme, 'number' => $index + 1, 'title' => $doc->text($step, 'title'), 'group' => $procedure->id, 'heading' => $doc->text($procedure, 'name'), 'label' => $doc->text($step, 'marker'), 'text' => $doc->text($step, 'body')];
+                $panels['timeline'][] = ['theme' => $theme, 'number' => $index + 1, 'title' => $doc->text($step, 'title'), 'group' => $procedure->id, 'heading' => $doc->text($procedure, 'name'), 'label' => $step->phase->pdfLabel($doc->locale), 'text' => $doc->text($step, 'body')];
             }
         }
         foreach (['do', 'dont'] as $section) {
-            $items = $doc->general()[$section] ?? collect();
+            $sources = [$doc->general()[$section] ?? collect()];
             foreach ($doc->sections as ['procedure' => $procedure]) {
-                $items = $items->concat($doc->advice($procedure, AdviceSection::from($section)));
+                $sources[] = $doc->advice($procedure, AdviceSection::from($section));
             }
-            foreach ($items as $item) {
-                if (trim($doc->text($item, 'text')) === '') {
-                    continue;
+            foreach ($sources as $index => $items) {
+                foreach ($items->values() as $position => $item) {
+                    if (trim($doc->text($item, 'text')) === '') {
+                        continue;
+                    }
+                    $panels['cards'][] = [
+                        'group' => $section, 'heading' => __('pdf.cards.'.$section, [], $doc->locale),
+                        'text' => $doc->text($item, 'text'),
+                        'merge_key' => $item->merge_key,
+                        'priority' => $index === 0 ? -1 : $position,
+                    ];
                 }
-                $panels['cards'][] = [
-                    'group' => $section, 'heading' => __('pdf.cards.'.$section, [], $doc->locale),
-                    'text' => $doc->text($item, 'text'),
-                ];
             }
         }
 

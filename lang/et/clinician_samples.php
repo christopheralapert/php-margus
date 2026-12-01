@@ -82,6 +82,7 @@ return [
         'red_flag' => 'Helista kliinikusse, kui haav luusiiriku kohal avaneb.',
     ],
     'frenectomy' => [
+        'pain_paraphrase' => 'Võta valuvaigistit ainult arsti ettekirjutuse järgi.',
         'name' => 'Frenulektoomia',
         'summary' => 'Väike haav ülahuule all võib paranemise ajal olla hell.',
         'follow_up' => 'Tule kokkulepitud haavakontrolli.',
@@ -115,6 +116,38 @@ return [
     'combined' => [
         'follow_up' => 'Tule kokkulepitud haava, luusiiriku ja implantaadi kontrolli.',
         'notes' => 'Väldi eemaldatava proteesi survet haavapiirkonnas.',
+    ],
+    'shared' => [
+        'cold_compress' => 'Kasuta riidesse mähitud külmakotti, kui see tundub mugav.',
+        'no_straw' => 'Väldi kõrrega joomist, kuni haav paraneb.',
+        'soft_food' => 'Vali pehme toit, mida on mugav närida, ja lase kuumal toidul enne söömist jahtuda.',
+        'gentle_brushing' => 'Pese ravitud piirkonna ümbrust õrnalt ja järgi hambaarsti antud puhastusjuhiseid.',
+    ],
+    'apicoectomy' => [
+        'summary' => 'Hambajuure tippu raviti igemesse tehtud väikese ava kaudu. Ige võib paranedes olla hell.',
+        'follow_up' => 'Tule kokkulepitud järelkontrolli, et hambaarst saaks vaadata haava ja planeerida edasisi kontrolle.',
+        'steps' => [
+            ['Kaitse haava', 'Hoia toit ravitud igemest eemal. Ära puuduta piirkonda ega tõsta huult haava vaatamiseks.'],
+            ['Jälgi turset', 'Võib tekkida kerge turse. Kui turse suureneb või tunned end halvasti, võta kliinikuga ühendust.'],
+            ['Puhasta õrnalt', 'Järgi kliinikus antud juhiseid haava ümbruse puhastamiseks.'],
+            ['Tule järelkontrolli', 'Ige võib paraneda enne juurt ümbritsevat luud. Käi kokkulepitud kontrollides.'],
+        ],
+        'do' => 'Pese ravimata hambaid tavapäraselt.',
+        'dont' => 'Väldi opereeritud piirkonnas huule või põse tõmbamist.',
+        'red_flag' => 'Helista kliinikule, kui turse või valu süveneb, haav avaneb või märkad eritist.',
+    ],
+    'filling' => [
+        'summary' => 'Täidis taastab hamba kuju. Hammas võib ajutiselt olla tundlik surve või temperatuuri suhtes.',
+        'follow_up' => 'Võta kliinikuga ühendust, kui hambumus tundub ebaühtlane või tundlikkus püsib.',
+        'steps' => [
+            ['Oota tundlikkuse taastumist', 'Kui suu on tuim, oota närimisega, kuni tundlikkus taastub, et vältida põske või keelde hammustamist.'],
+            ['Jälgi hambumust', 'Pane tähele, kas ravitud hammas puutub suu sulgemisel esimesena kokku.'],
+            ['Jälgi tundlikkust', 'Pese hammast õrnalt. Kui tundlikkus suureneb, anna kliinikule teada.'],
+            ['Naase tavahoolduse juurde', 'Pese hambaid ja puhasta hambavahesid tavapäraselt.'],
+        ],
+        'do' => 'Anna kliinikule teada, kui täidis tundub hammustamisel liiga kõrge.',
+        'dont' => 'Ära proovi täidist kõvu esemeid hammustades.',
+        'red_flag' => 'Helista kliinikule, kui täidis tuleb lahti või valu või turse suureneb.',
     ],
     'sinus_implant' => [
         'follow_up' => 'Tule kokkulepitud põskkoopa ja implantaadi järelkontrolli.',

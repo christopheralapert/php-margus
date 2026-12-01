@@ -15,13 +15,15 @@
     $offsetX = $printMode ? (config('leaflet.print.sheet')[0] - 148) / 2 : 0;
     $offsetY = $printMode ? (config('leaflet.print.sheet')[1] - 210) / 2 : 0;
 @endphp
+@unless ($compactBack ?? false)
 <div class="back-logo mb-s4">
     @if (is_file(public_path($settings->get('brand.logo_path'))))
         <img src="{{ public_path($settings->get('brand.logo_path')) }}" width="40mm" alt="{{ $settings->localized('clinic.name', $doc->locale) }}">
     @endif
 </div>
+@endunless
 <h2 class="back-name">{{ $settings->localized('clinic.name', $doc->locale) }}</h2>
-<table width="100%" autosize="1" class="back-contacts">
+<table width="100%" autosize="1" class="back-contacts{{ ($compactBack ?? false) ? ' compact-contacts' : '' }}">
     @foreach ($contacts as $icon => $text)
         <tr><td width="8mm">{!! $icons->image($icon, $primary->dark(), 5) !!}</td><td>{{ $text }}</td></tr>
     @endforeach

@@ -134,6 +134,8 @@ final class GeneratorTest extends TestCase
             ['et' => 'Järgi raviplaani.', 'en' => 'Use pain relief as prescribed.'],
             ['et' => 'Järgi raviplaani.', 'en' => 'Take medication as directed by your doctor.'],
             ['et' => 'Järgi raviplaani.', 'en' => 'Use pain relief as directed by your dentist.'],
+            ['et' => 'Võta valuvaigistit ainult arsti ettekirjutuse järgi.', 'en' => 'Follow your care plan.'],
+            ['et' => 'Järgi raviplaani.', 'en' => 'Follow the directions from your dentist when taking painkillers.'],
         ];
         $safety = app(ClinicianSafety::class);
         $this->assertSame($safety->requiredAdvice()['pain'], $safety->sanitize($input, null)['advice']['pain']);
@@ -158,12 +160,16 @@ final class GeneratorTest extends TestCase
         $fixture = $this->providerProcedure();
         $refs = array_map(fn (int $i) => 'p'.$i, range(1, $count));
         $observed = [];
-        Http::fake(function (Request $request, array $options) use ($fixture, $refs, &$observed) {
+        Http::fake(function (Request $request, array $options) use ($fixture, $refs, $count, &$observed) {
             $lock = Cache::store('array')->getStore()->locks['session:'.session()->getId()] ?? null;
             $observed[] = [$options['timeout'], (int) ini_get('max_execution_time'), $lock === null ? null : (int) now()->diffInSeconds($lock['expiresAt'])];
             $case = json_decode($request['messages'][1]['content'], true, flags: JSON_THROW_ON_ERROR);
             $this->assertSame($refs, array_column($case['procedures'], 'ref'));
             $this->assertContains($case['write_ref'], $refs);
+            $prompt = $request['messages'][0]['content'];
+            foreach (['summary to at most two short sentences', 'timeline body to at most two short sentences', 'at most three items', 'earliest applicable procedure'] as $instruction) {
+                $this->assertSame($count > 2, str_contains($prompt, $instruction));
+            }
             $fixture['ref'] = $case['write_ref'];
 
             return Http::response(['choices' => [['message' => ['content' => json_encode([

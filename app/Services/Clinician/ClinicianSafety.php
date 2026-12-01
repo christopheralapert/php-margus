@@ -17,6 +17,10 @@ final class ClinicianSafety
         'en' => '/\bas\s+(?:prescribed|directed\s+by\s+(?:your|the)\s+(?:doctor|dentist))\b/iu',
     ];
 
+    private const PAIN_RELIEF = '/valuvaigist|pain\s*killer|pain\s+relief/iu';
+
+    private const PRESCRIBER = '/arst|doctor|dentist|ettekirjut|määra|prescri|direct/iu';
+
     private const EMERGENCY = ['et' => 'Kui sul tekib hingamisraskus, rindkerevalu, tugev verejooks või minestus, helista 112.', 'en' => 'Call 112 if you develop difficulty breathing, chest pain, heavy bleeding or fainting.', 'merge_key' => 'general.red_flag_112'];
 
     public function sanitize(array $content, ?Procedure $base, bool $seedFallback = true, ?string $displayLocale = null): array
@@ -52,8 +56,8 @@ final class ClinicianSafety
                 $original = $displayLocale === null ? $item : $this->sameText($item['text']);
                 $text = $this->translation($displayLocale === null ? $item : $item['text'], $translations, 1000, $displayLocale);
                 if ($section === AdviceSection::Pain && (
-                    preg_match(self::PRESCRIPTION_ADVICE[$displayLocale ?? 'et'], $text[$displayLocale ?? 'et']) ||
-                    ($displayLocale === null && preg_match(self::PRESCRIPTION_ADVICE['en'], $text['en']))
+                    $this->isPainParaphrase($text[$displayLocale ?? 'et'], $displayLocale ?? 'et') ||
+                    ($displayLocale === null && $this->isPainParaphrase($text['en'], 'en'))
                 )) {
                     continue;
                 }
@@ -83,6 +87,12 @@ final class ClinicianSafety
     public function containsDose(string $text): bool
     {
         return preg_match(self::DOSE, $text) === 1;
+    }
+
+    private function isPainParaphrase(string $text, string $locale): bool
+    {
+        return preg_match(self::PRESCRIPTION_ADVICE[$locale], $text)
+            || (preg_match(self::PAIN_RELIEF, $text) && preg_match(self::PRESCRIBER, $text));
     }
 
     public function isRequiredAdvice(string $text, string $locale): bool

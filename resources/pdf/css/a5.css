@@ -2,6 +2,10 @@
 .cover { page: cover; }
 .clinician-hero td { padding: 5mm; vertical-align: middle; }
 .clinician-hero h1 { font-family: nunito; font-size: 21pt; line-height: 25pt; margin: 2mm 0 0; }
+.clinician-hero .clinician-count-title { font-size: 17pt; line-height: 21pt; }
+.clinician-hero .clinician-procedure-list { margin-top: 3mm; }
+.clinician-hero .clinician-procedure-list td { padding: 1mm 2mm 1mm 0; vertical-align: top; }
+.clinician-hero .clinician-teeth { margin: 3mm 0 0; }
 .clinician-instruction { border-left: 1mm solid; padding: 1.5mm 4mm; page-break-inside: avoid; }
 .clinician-instruction h2 { margin: 2mm 0 3mm; }
 .clinician-instruction p { margin: 0 0 1mm; }
@@ -11,6 +15,27 @@
 .clinician-procedure .timeline-step .timeline-phase { padding-bottom: 1mm; }
 .clinician-procedure .timeline-step .timeline-copy { padding-bottom: 1mm; }
 .clinician-warning .redflag-item .redflag-group { padding-top: 1.5mm; }
+.clinician-warning .redflag-item td { padding-bottom: 0.6mm; line-height: 13pt; }
+.clinician-warning .redflag-contacts { margin: 0 0 3mm; }
+.clinician-warning .phone-xl { font-size: 19pt; line-height: 21pt; }
+.clinician-warning .emergency-xxl { font-size: 26pt; line-height: 27pt; }
+.clinician-section-title { border-left: 1mm solid; border-radius: 2mm; padding: 1.5mm 3mm; margin-bottom: 2mm; }
+.clinician-section-title h1 { font-size: 17pt; line-height: 20pt; }
+.clinician-section-summary { margin: 0 0 2mm; line-height: 13pt; }
+.clinician-phase { border-collapse: collapse; page-break-inside: avoid; margin-bottom: 0.75mm; }
+.clinician-phase td { padding: 0.5mm 1.5mm; line-height: 13pt; vertical-align: top; }
+.clinician-phase .label { padding-left: 0; line-height: 11pt; }
+.clinician-timeline-heading { margin-bottom: 1mm; }
+.clinician-cards { border-collapse: collapse; page-break-inside: avoid; margin: 2mm 0; }
+.clinician-cards .clinician-card-cell { padding: 2mm 3mm; vertical-align: top; line-height: 13pt; }
+.clinician-card-cell h2 { font-size: 13pt; line-height: 16pt; margin-bottom: 1mm; }
+.clinician-card-cell ul { padding-left: 3mm; }
+.clinician-card-cell li { margin-bottom: 0.5mm; }
+.clinician-procedure .clinician-topics { padding: 1.5mm 3mm; margin-bottom: 3mm; }
+.clinician-topics .general-topic-row td { padding-bottom: 1mm; line-height: 13pt; }
+.clinician-followup { border-radius: 3mm; padding: 3mm; }
+.clinician-followup p { margin: 0 0 1mm; line-height: 13pt; }
+.compact-contacts td { padding-bottom: 1mm; }
 .clinician-warning .followup-box { padding: 2mm 4mm; margin-bottom: 1mm; }
 .clinician-warning .followup-box p { margin-bottom: 0; }
 body { font-family: sourcesans3; font-size: 10.5pt; line-height: 15pt; color: #1F2937; }

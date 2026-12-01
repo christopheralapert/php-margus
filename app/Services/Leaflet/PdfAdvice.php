@@ -22,10 +22,11 @@ final class PdfAdvice
                 }
                 $key = $item->merge_key;
                 if ($key !== null && $key !== '') {
-                    if (isset($seen[$key])) {
+                    $identity = $doc->personalized ? $key.':'.$this->normalize($doc->text($item, 'text')) : $key;
+                    if (isset($seen[$identity])) {
                         continue;
                     }
-                    $seen[$key] = true;
+                    $seen[$identity] = true;
                 }
                 if (in_array($key, $sharedKeys, true) || str_starts_with($key ?? '', 'general.')) {
                     $general[] = ['item' => $item, 'procedure' => null, 'theme' => null];

@@ -2,6 +2,14 @@
 
 return [
     'full_guide' => 'Täielik juhend:',
+    'full_a5_guide' => 'Täielikud juhised: A5 voldik',
+    'multi_procedure_title' => 'Ravijärgne juhend · :count protseduuri',
+    'timeline_phase' => [
+        'first_24h' => '1. päev',
+        'days_1_3' => '2.–3. päev',
+        'week_1' => '1. nädal',
+        'full_recovery' => 'Täielik paranemine',
+    ],
     'notes' => 'Märkmed',
     'general_advice' => 'Üldised soovitused',
     'general_label' => 'Kõigile protseduuridele',

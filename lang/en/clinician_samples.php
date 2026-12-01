@@ -82,6 +82,7 @@ return [
         'red_flag' => 'Call the clinic if the graft wound opens.',
     ],
     'frenectomy' => [
+        'pain_paraphrase' => 'Take painkillers only as directed by your dentist.',
         'name' => 'Frenectomy',
         'summary' => 'The small wound under the upper lip may be tender as it heals.',
         'follow_up' => 'Attend the planned soft-tissue check.',
@@ -115,6 +116,38 @@ return [
     'combined' => [
         'follow_up' => 'Attend the combined wound, graft and implant check.',
         'notes' => 'Avoid pressure from removable appliances over the surgical site.',
+    ],
+    'shared' => [
+        'cold_compress' => 'Use a cold pack wrapped in a cloth if it feels comfortable.',
+        'no_straw' => 'Avoid drinking through a straw while the wound heals.',
+        'soft_food' => 'Choose soft foods that are comfortable to chew and let hot food cool before eating.',
+        'gentle_brushing' => 'Brush gently around the treated area and follow the cleaning advice your dentist gave you.',
+    ],
+    'apicoectomy' => [
+        'summary' => 'The tip of the tooth root was treated through a small opening in the gum. The gum can feel sore as it heals.',
+        'follow_up' => 'Keep your scheduled check so the dentist can review the wound and plan any further checks.',
+        'steps' => [
+            ['Protect the wound', 'Keep food away from the treated gum. Avoid touching the area or lifting the lip to check the wound.'],
+            ['Watch the swelling', 'Mild swelling can occur. Contact the clinic if it continues to increase or you feel unwell.'],
+            ['Clean gently', 'Follow the clinic’s instructions for cleaning around the surgical site.'],
+            ['Keep your check', 'The gum may feel better before the bone around the root has healed. Keep any planned checks.'],
+        ],
+        'do' => 'Brush the untreated teeth as usual.',
+        'dont' => 'Avoid pulling on the lip or cheek over the surgical site.',
+        'red_flag' => 'Call the clinic if swelling or pain worsens, the wound opens, or you notice discharge.',
+    ],
+    'filling' => [
+        'summary' => 'The filling restores the shape of the tooth. The tooth may be temporarily sensitive to pressure or temperature.',
+        'follow_up' => 'Contact the clinic if the bite feels uneven or sensitivity persists.',
+        'steps' => [
+            ['Wait for feeling', 'If your mouth is numb, wait until feeling returns before chewing so you do not bite your cheek or tongue.'],
+            ['Check your bite', 'Notice whether the treated tooth touches first when you close your mouth.'],
+            ['Watch sensitivity', 'Keep cleaning the tooth gently. Let the clinic know if it becomes more sensitive.'],
+            ['Return to usual care', 'Brush and clean between your teeth as part of your usual routine.'],
+        ],
+        'do' => 'Tell the clinic if the filling feels too high when you bite.',
+        'dont' => 'Avoid testing the filling by biting hard objects.',
+        'red_flag' => 'Call the clinic if the filling loosens or pain or swelling increases.',
     ],
     'sinus_implant' => [
         'follow_up' => 'Attend the planned sinus and implant healing check.',

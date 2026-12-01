@@ -2,6 +2,14 @@
 
 return [
     'full_guide' => 'Full guide:',
+    'full_a5_guide' => 'Full instructions: A5 leaflet',
+    'multi_procedure_title' => 'Aftercare guide · :count procedures',
+    'timeline_phase' => [
+        'first_24h' => 'Day 1',
+        'days_1_3' => 'Days 2–3',
+        'week_1' => 'Week 1',
+        'full_recovery' => 'Full recovery',
+    ],
     'notes' => 'Notes',
     'general_advice' => 'General advice',
     'general_label' => 'For all procedures',

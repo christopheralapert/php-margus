@@ -2,6 +2,7 @@
     $primary = new \App\Services\Leaflet\ThemeColor($settings->get('brand.colors')['primary']);
     $procedure = $doc->sections[0]['procedure'];
     $art = $procedure->cover_illustration_path ?: $procedure->illustration_path;
+    $many = count($doc->sections) > 2;
 @endphp
 <div class="clinician-brand mb-s6">
     @if (is_file(public_path($settings->get('brand.logo_path'))))
@@ -11,10 +12,14 @@
 <table width="100%" autosize="1" class="clinician-hero mb-s6" style="background-color: {{ $primary->tint() }};">
     <tr>
         <td>
-            <p>{{ __('pdf.title', [], $doc->locale) }}</p>
-            <h1 style="color: {{ $primary->dark() }};">@include('pdf.clinician-title')</h1>
+            @if ($many)
+                @include('pdf.clinician-procedure-list')
+            @else
+                <p>{{ __('pdf.title', [], $doc->locale) }}</p>
+                <h1 style="color: {{ $primary->dark() }};">@include('pdf.clinician-title')</h1>
+            @endif
         </td>
-        @if ($art && is_file(public_path($art)))
+        @if (! $many && $art && is_file(public_path($art)))
             <td width="30mm" style="padding-left: 0;"><img src="{{ public_path($art) }}" width="25mm" alt=""></td>
         @endif
     </tr>

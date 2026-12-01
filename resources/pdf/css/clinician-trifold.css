@@ -1,0 +1,28 @@
+h2 { font-size: 13pt; line-height: 16pt; margin-bottom: 2mm; }
+.clinician-cover h1 { font-size: 18pt; line-height: 21pt; }
+.clinician-cover .cover-details { margin: 3mm 0; }
+.clinician-cover .cover-sub p { margin: 0; }
+.clinician-procedure-list td { padding: 1mm 1mm 1mm 0; }
+.clinician-teeth { margin-top: 2mm; }
+.clinician-emergency { margin-bottom: 3mm; }
+.clinician-emergency .clinic-call { padding-right: 2mm; vertical-align: middle; }
+.clinician-emergency .emergency-number { color: #FFFFFF; background-color: #D93B3B; text-align: center; vertical-align: middle; font-weight: bold; font-size: 8pt; padding: 0.8mm 1mm; }
+.clinician-emergency .phone { font-size: 15pt; line-height: 17pt; }
+.clinician-emergency .number { font-size: 24pt; line-height: 26pt; }
+.danger, .redflag-body { padding: 3mm; }
+.redflag-body .copy { margin: 1.5mm 0 0.5mm; }
+.item td { padding-bottom: 0.8mm; }
+.compact-panel-heading { margin-bottom: 4mm; }
+.compact-procedure { padding: 2mm 0 2mm 2mm; border-left: 0.6mm solid; margin-bottom: 4mm; page-break-inside: avoid; }
+.compact-procedure h3 { font-family: nunito; font-size: 12pt; line-height: 14pt; margin: 0 1mm 1mm 0; }
+.compact-summary { margin: 0 1mm 1.5mm 0; }
+.card, .topic { padding: 2mm 3mm; margin-bottom: 3mm; }
+.heading td { padding-bottom: 1mm; }
+.topic p { margin-bottom: 0.8mm; }
+.back-logo { margin-bottom: 3mm; }
+.back-contacts td { padding-bottom: 1mm; }
+.back-emergency, .disclaimer { margin-bottom: 2mm; padding: 2mm; }
+.followup { background-color: #F3F7FC; padding: 2mm 3mm; margin-top: 4mm; }
+.followup ul { margin: 0; padding-left: 4mm; }
+.followup li { margin-bottom: 1mm; }
+.full-guide { margin-top: 4mm; padding-top: 2mm; font-size: 9pt; }

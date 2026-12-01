@@ -35,6 +35,10 @@ Reflect the dentist's medication, follow-up and notes without contradicting them
 Use null for other advice or when the instruction differs in meaning. Avoid conflicting advice. If procedures conflict, or case details are ambiguous or missing, use conservative wording and add a short explanatory review_flags string in the requested locale. Return an empty review_flags list if there are no flags. Output only the requested JSON and omit draft or sample labels.
 PROMPT;
 
+    private const MULTI_PROCEDURE_PROMPT = <<<'PROMPT'
+For this case, keep the summary to at most two short sentences, each timeline body to at most two short sentences, and each advice section to at most three items. For each shared merge_key, include the advice only in the earliest applicable procedure in the supplied case order. Omit that item when writing a later ref. Keep all relevant procedure-specific red flags.
+PROMPT;
+
     public function __construct(private readonly ClinicianSafety $safety, private readonly VirtualProcedureFactory $factory) {}
 
     public function generate(ClinicianInput $input): LeafletDocument
@@ -52,6 +56,7 @@ PROMPT;
                 throw new ClinicianUnavailable;
             }
             $case = $this->caseDetails($input, $bases);
+            $prompt = count($bases) > 2 ? self::PROMPT."\n\n".self::MULTI_PROCEDURE_PROMPT : self::PROMPT;
             $url = rtrim(config('clinician.openai.base_url'), '/').'/chat/completions';
             $payload = [
                 'model' => config('clinician.openai.model'),
@@ -59,11 +64,11 @@ PROMPT;
                 'max_tokens' => 1800,
                 'response_format' => ['type' => 'json_schema', 'json_schema' => ['name' => 'leaflet', 'strict' => true, 'schema' => ClinicianContent::schema()]],
             ];
-            $responses = Http::pool(function (Pool $pool) use ($case, $key, $url, $payload): void {
+            $responses = Http::pool(function (Pool $pool) use ($case, $key, $url, $payload, $prompt): void {
                 foreach ($case['procedures'] as ['ref' => $ref]) {
                     $pool->as($ref)->withToken($key)->withoutRedirecting()->timeout(GenerationTimeout::request())->asJson()->post($url, $payload + [
                         'messages' => [
-                            ['role' => 'system', 'content' => self::PROMPT],
+                            ['role' => 'system', 'content' => $prompt],
                             ['role' => 'user', 'content' => json_encode(['write_ref' => $ref] + $case, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)],
                         ],
                     ]);

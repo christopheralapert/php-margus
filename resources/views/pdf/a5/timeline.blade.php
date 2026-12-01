@@ -7,7 +7,7 @@
                 <div class="timeline-ruler">{!! $icons->timelineRuler($theme) !!}</div>
                 <table width="120mm" autosize="1" class="timeline-markers mb-s3"><tr>
                     @foreach ($procedure->timelineSteps as $step)
-                        <td width="25%" class="label" style="color: {{ $theme->dark() }};">{{ $doc->text($step, 'marker') }}</td>
+                        <td width="25%" class="label" style="color: {{ $theme->dark() }};">{{ $step->phase->pdfLabel($doc->locale) }}</td>
                     @endforeach
                 </tr></table>
             @endunless

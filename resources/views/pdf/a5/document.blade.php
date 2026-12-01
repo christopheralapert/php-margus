@@ -16,6 +16,7 @@
     <htmlpageheader name="redflags">
         @include('pdf.a5.strip', ['color' => '#D93B3B'])
     </htmlpageheader>
+    @php($flow = $doc->personalized && count($doc->sections) > 1 && ! ($categoryProof ?? false))
 
     @unless ($categoryProof ?? false)
         @if ($doc->personalized)
@@ -30,17 +31,24 @@
     @endunless
 
     @foreach ($doc->sections as $index => $section)
-        <pagebreak page-selector="section-{{ $index }}" />
-        @include('pdf.a5.procedure', $section)
+        @if (! $flow)
+            <pagebreak page-selector="section-{{ $index }}" />
+        @elseif ($loop->first && $doc->general() === [])
+            <pagebreak page-selector="general" />
+        @endif
+        @include($flow ? 'pdf.a5.clinician-procedure' : 'pdf.a5.procedure', $section)
     @endforeach
     @unless ($categoryProof ?? false)
-        @include('pdf.a5.redflag-page')
+        @include('pdf.a5.redflag-page', ['followupOnBack' => $flow])
         @for ($note = 0; $note < ($notesPages ?? 0); $note++)
             <pagebreak page-selector="notes" />
             @include('pdf.a5.notes')
         @endfor
         <pagebreak page-selector="back" />
-        @include('pdf.a5.back')
+        @if ($flow)
+            @include('pdf.a5.clinician-followup')
+        @endif
+        @include('pdf.a5.back', ['compactBack' => $flow])
     @endunless
 </body>
 </html>

@@ -45,10 +45,10 @@ class PdfProcedureTest extends TestCase
             $markers = $xpath->query('//table[contains(@class,"timeline-markers")]//td');
             $this->assertCount(4, $markers);
             foreach ($procedure->timelineSteps as $index => $step) {
-                $this->assertSame($step->getTranslation('marker', $locale), trim($markers->item($index)->textContent));
+                $this->assertSame($step->phase->pdfLabel($locale), trim($markers->item($index)->textContent));
                 $phase = $xpath->query('//td[@class="timeline-phase"]')->item($index);
                 $label = $xpath->query('.//div[@class="label"]', $phase)->item(0);
-                $expected = mb_strtoupper($step->getTranslation('marker', $locale), 'UTF-8');
+                $expected = mb_strtoupper($step->phase->pdfLabel($locale), 'UTF-8');
                 $this->assertSame($expected, str_replace("\u{00A0}", ' ', trim($label->textContent)));
                 $this->assertSame(preg_replace('/ (?=\d)|(?<=\d\.) /u', "\u{00A0}", $expected), trim($label->textContent));
                 $this->assertStringNotContainsString('image/png', $xml->saveHTML($phase));
@@ -99,7 +99,7 @@ class PdfProcedureTest extends TestCase
         $this->seed(DatabaseSeeder::class);
         $procedure = Procedure::where('slug', 'tooth-extraction')->firstOrFail();
         $doc = app(LeafletBuilder::class)->build([$procedure->id], $locale, null, null);
-        $text = new Process([$textTool, '-f', '2', '-l', '2', '-layout', '-', '-']);
+        $text = new Process([$textTool, '-f', '2', '-l', '2', '-raw', '-', '-']);
         $text->setInput(app(PdfRenderer::class)->render($doc));
         $text->mustRun();
         $normalize = static fn (string $value): string => preg_replace('/\s+/u', ' ', mb_strtoupper($value, 'UTF-8'));
@@ -108,7 +108,7 @@ class PdfProcedureTest extends TestCase
         $this->assertCount(4, $procedure->timelineSteps);
         foreach ($procedure->timelineSteps as $step) {
             // Both the approved ruler and the vertical step must carry real text.
-            $this->assertGreaterThanOrEqual(2, substr_count($page, $normalize($step->getTranslation('marker', $locale))));
+            $this->assertGreaterThanOrEqual(2, substr_count($page, $normalize($step->phase->pdfLabel($locale))));
         }
     }
 
