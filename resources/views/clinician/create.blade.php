@@ -5,8 +5,9 @@
     <p class="mt-5 rounded-xl border border-amber-300 bg-amber-50 p-4">{{ __('clinician.disclaimer') }}</p>
 @endif
 @if ($errors->any())<div role="alert" class="mt-5 bg-red-50 p-4"><p>{{ __('clinician.errors') }}</p><ul>@foreach ($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
-@php($selected = old('selected', collect(old('entries', session('clinician.entries', [])))->pluck('baseSlug')->all()))
-@php($entryNotes = old('entry_notes', collect(old('entries', session('clinician.entries', [])))->pluck('note', 'baseSlug')->all()))
+@php($catalogueEntries = collect(old('entries', session('clinician.entries', [])))->filter(fn ($entry) => is_string($entry['slug'] ?? null)))
+@php($selected = old('selected', $catalogueEntries->pluck('slug')->all()))
+@php($entryNotes = old('entry_notes', $catalogueEntries->pluck('note', 'slug')->all()))
 <form method="POST" action="{{ route('clinician.preview') }}" class="mt-8 space-y-6" x-data="clinicianPicker({{ Js::from($selected) }}, {{ Js::from($common->concat($other)->map(fn ($p) => ['slug' => $p->slug, 'name' => $p->getTranslation('name', app()->getLocale())])->values()) }}, {{ Js::from($entryNotes) }}, {{ Js::from(__('clinician.remove')) }})" @submit="startSubmission($event)" @pageshow.window="submitting = false" :aria-busy="submitting">
     @csrf
     <input type="hidden" name="submission" value="{{ \Illuminate\Support\Str::uuid() }}">

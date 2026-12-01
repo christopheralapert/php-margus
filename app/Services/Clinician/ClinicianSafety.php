@@ -8,26 +8,26 @@ use App\Models\Procedure;
 
 final class ClinicianSafety
 {
-    private const DOSE = '/(?<![\p{L}\p{N}])\d+(?:[.,]\d+)?\s?(?:mg|ml|g|µg|mcg|tabl|tablett|tablet|tablets|kapsel|capsule)\b|\b\d+\s*(?:times a day|korda päevas)\b/iu';
+    private const DOSE = '/(?<![\p{L}\p{N}])\d+(?:[.,]\d+)?\s*(?:mg|ml|g|µg|mcg|tabl\.?|tablett(?:i)?|tablets?|pills?|kapsel|kapslit|capsules?)\b|\b\d+\s*(?:times a day|korda päevas)\b/iu';
 
     private const PAIN = ['et' => 'Kasuta valuvaigistit nii, nagu arst on määranud.', 'en' => 'Use pain relief as prescribed by your doctor.'];
 
     private const EMERGENCY = ['et' => 'Kui sul tekib hingamisraskus, rindkerevalu, tugev verejooks või minestus, helista 112.', 'en' => 'Call 112 if you develop difficulty breathing, chest pain, heavy bleeding or fainting.', 'merge_key' => 'general.red_flag_112'];
 
-    public function sanitize(array $content, Procedure $base, bool $seedFallback = true): array
+    public function sanitize(array $content, ?Procedure $base, bool $seedFallback = true): array
     {
-        $base->loadMissing(['timelineSteps', 'adviceItems']);
-        $result = ['base_slug' => $base->slug];
+        $base?->loadMissing(['timelineSteps', 'adviceItems']);
+        $result = [];
         foreach (['name' => 'name', 'summary' => 'summary', 'follow_up' => 'follow_up', 'keywords' => 'search_keywords'] as $key => $field) {
-            $result[$key] = $this->translation($content[$key] ?? [], $base->getTranslations($field), $key === 'name' ? 180 : 1000);
+            $result[$key] = $this->translation($content[$key] ?? [], $base?->getTranslations($field), $key === 'name' ? 180 : 1000);
         }
         $result['timeline'] = [];
-        foreach (TimelinePhase::cases() as $i => $phase) {
+        foreach (TimelinePhase::cases() as $phase) {
             $generated = collect(is_array($content['timeline'] ?? null) ? $content['timeline'] : [])->first(fn ($step) => is_array($step) && ($step['phase'] ?? null) === $phase->value) ?? [];
-            $fallback = $base->timelineSteps->first(fn ($step) => $step->phase === $phase);
+            $fallback = $base?->timelineSteps->first(fn ($step) => $step->phase === $phase);
             $step = ['phase' => $phase->value];
             foreach (['marker', 'title', 'body'] as $field) {
-                $step[$field] = $this->translation($generated[$field] ?? [], $fallback?->getTranslations($field) ?? $base->getTranslations('summary'), $field === 'body' ? 1000 : 180);
+                $step[$field] = $this->translation($generated[$field] ?? [], $fallback?->getTranslations($field) ?? $base?->getTranslations('summary'), $field === 'body' ? 1000 : 180);
             }
             $result['timeline'][] = $step;
         }
@@ -35,8 +35,8 @@ final class ClinicianSafety
         foreach (AdviceSection::cases() as $section) {
             $items = $content['advice'][$section->value] ?? [];
             $items = is_array($items) ? array_slice($items, 0, 12) : [];
-            $fallback = $base->adviceItems->first(fn ($item) => $item->section === $section);
-            $translations = $fallback?->getTranslations('text') ?? $base->getTranslations('summary');
+            $fallback = $base?->adviceItems->first(fn ($item) => $item->section === $section);
+            $translations = $fallback?->getTranslations('text') ?? $base?->getTranslations('summary');
             $result['advice'][$section->value] = [];
             foreach ($items as $item) {
                 if (! is_array($item)) {
@@ -46,21 +46,25 @@ final class ClinicianSafety
                 if ($section === AdviceSection::Pain && (str_contains($text['et'], self::PAIN['et']) || str_contains($text['en'], self::PAIN['en']))) {
                     continue;
                 }
-                // Only reuse a known key when its content matches the seeded item.
+                if ($section === AdviceSection::RedFlag && $text === ['et' => self::EMERGENCY['et'], 'en' => self::EMERGENCY['en']]) {
+                    continue;
+                }
                 $key = is_string($item['merge_key'] ?? null) ? $item['merge_key'] : null;
-                $known = $key !== null && $base->adviceItems->contains(fn ($seed) => $seed->section === $section && $seed->merge_key === $key && $seed->getTranslations('text') === $text);
-                $result['advice'][$section->value][] = $text + ['merge_key' => $known ? $key : null];
+                $validKey = $key !== null
+                    && $key !== self::EMERGENCY['merge_key']
+                    && strlen($key) <= 80
+                    && preg_match('/\A[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)*\z/', $key)
+                    && is_string($item['et'] ?? null) && is_string($item['en'] ?? null)
+                    && $text === ['et' => trim($item['et']), 'en' => trim($item['en'])];
+                $result['advice'][$section->value][] = $text + ['merge_key' => $validKey ? $key : null];
             }
             if ($section === AdviceSection::Pain) {
                 $result['advice']['pain'][] = self::PAIN + ['merge_key' => null];
-            } elseif ($seedFallback && $result['advice'][$section->value] === []) {
+            } elseif ($seedFallback && $base !== null && $result['advice'][$section->value] === []) {
                 $result['advice'][$section->value][] = $this->translation([], $translations, 1000) + ['merge_key' => null];
             }
         }
-        $hasEmergency = collect($result['advice']['red_flag'])->contains(fn ($item) => $item['et'] === self::EMERGENCY['et'] && $item['en'] === self::EMERGENCY['en']);
-        if (! $hasEmergency) {
-            $result['advice']['red_flag'][] = self::EMERGENCY;
-        }
+        $result['advice']['red_flag'][] = self::EMERGENCY;
 
         return $result;
     }
@@ -75,12 +79,23 @@ final class ClinicianSafety
         return in_array($text, [self::PAIN[$locale], self::EMERGENCY[$locale]], true);
     }
 
-    private function translation(mixed $value, array $fallback, int $limit): array
+    public function requiredAdvice(): array
+    {
+        return [
+            'pain' => [self::PAIN + ['merge_key' => null]],
+            'red_flag' => [self::EMERGENCY],
+        ];
+    }
+
+    private function translation(mixed $value, ?array $fallback, int $limit): array
     {
         $result = [];
         foreach (['et', 'en'] as $locale) {
             $text = is_array($value) && is_string($value[$locale] ?? null) ? trim($value[$locale]) : '';
             if ($text === '') {
+                if ($fallback === null) {
+                    throw new ClinicianUnavailable('provider_output');
+                }
                 $text = trim((string) ($fallback[$locale] ?? ''));
             }
             if ($text === '' || preg_match(self::DOSE, $text)) {

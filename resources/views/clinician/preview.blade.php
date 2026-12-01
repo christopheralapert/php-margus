@@ -20,6 +20,24 @@
 
     @include('leaflet._content')
 
+    @if ($doc->clinicianInstructions)
+        <h2>{{ __('clinician.pdf.heading') }}</h2>
+        <ul>
+            @foreach ($doc->clinicianInstructions as $instruction)
+                <li><strong>{{ $instruction['label'] }}</strong> <span class="whitespace-pre-wrap">{{ $instruction['text'] }}</span></li>
+            @endforeach
+        </ul>
+    @endif
+
+    @if ($doc->reviewFlags)
+        <h2>{{ __('clinician.review_flags') }}</h2>
+        <ul>
+            @foreach ($doc->reviewFlags as $flag)
+                <li>{{ $flag }}</li>
+            @endforeach
+        </ul>
+    @endif
+
     <details id="edit-leaflet" class="mt-8 rounded-xl border border-slate-300 p-4" @if ($errors->any()) open @endif>
         <summary class="min-h-11 cursor-pointer py-2 font-semibold">{{ __('clinician.edit_sections') }}</summary>
         <form method="POST" action="{{ route('clinician.update') }}" class="space-y-6">
@@ -38,14 +56,28 @@
                     </div>
                 </details>
             @endforeach
+            @foreach ($doc->clinicianInstructions as $index => $instruction)
+                <div>
+                    <label for="edit-instruction-{{ $index }}">{{ $instruction['label'] }}</label>
+                    <textarea id="edit-instruction-{{ $index }}" name="edits[instructions][{{ $index }}]" maxlength="1000">{{ old("edits.instructions.$index", $instruction['text']) }}</textarea>
+                </div>
+            @endforeach
             <button class="min-h-11 rounded-xl border border-brand-primary px-4 font-semibold">{{ __('clinician.save_edits') }}</button>
         </form>
     </details>
 
+    @if (! $approved)
+        <form method="POST" action="{{ route('clinician.approve') }}" class="mt-8">
+            @csrf
+            <input type="hidden" name="token" value="{{ $token }}">
+            <button class="min-h-12 rounded-xl bg-brand-primary px-6 py-3 font-semibold text-white">{{ __('clinician.approve') }}</button>
+        </form>
+    @else
     <form method="POST" action="{{ route('clinician.pdf') }}" class="mt-8 flex flex-wrap gap-4">
         @csrf
         <input type="hidden" name="token" value="{{ $token }}">
         <button name="format" value="a5" class="min-h-12 rounded-xl bg-brand-primary px-6 py-3 font-semibold text-white">{{ __('clinician.download') }}</button>
         <button name="format" value="trifold" class="min-h-12 rounded-xl border border-brand-primary px-6 py-3 font-semibold">{{ __('clinician.download_trifold') }}</button>
     </form>
+    @endif
 @endsection

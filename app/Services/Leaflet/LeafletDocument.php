@@ -16,6 +16,8 @@ final readonly class LeafletDocument
     /** @param list<array{procedure: Procedure, theme: ThemeColor}> $sections
      * @param  list<AdviceItem>  $general
      * @param  list<string>  $sharedKeys
+     * @param  list<array{label: string, text: string}>  $clinicianInstructions
+     * @param  list<string>  $reviewFlags
      */
     public function __construct(
         public string $locale,
@@ -26,6 +28,8 @@ final readonly class LeafletDocument
         private array $sharedKeys = [],
         public bool $forceDraftMarks = false,
         public bool $personalized = false,
+        public array $clinicianInstructions = [],
+        public array $reviewFlags = [],
     ) {}
 
     /** @return array<string, Collection<int, AdviceItem>> */

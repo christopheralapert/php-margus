@@ -3,12 +3,13 @@
 namespace App\Services\Clinician;
 
 use App\Enums\AdviceSection;
+use App\Services\Chat\PiiScrubber;
 use App\Services\Leaflet\LeafletDocument;
 use Illuminate\Validation\ValidationException;
 
 final class ReviewEdits
 {
-    public function __construct(private readonly ClinicianSafety $safety) {}
+    public function __construct(private readonly ClinicianSafety $safety, private readonly PiiScrubber $scrubber) {}
 
     public function fields(LeafletDocument $doc): array
     {
@@ -37,7 +38,7 @@ final class ReviewEdits
         return $sections;
     }
 
-    public function apply(LeafletDocument $doc, array $edits): void
+    public function apply(LeafletDocument $doc, array $edits): array
     {
         foreach ($this->fields($doc) as $i => $fields) {
             foreach ($fields as $key => [$model, $field]) {
@@ -60,5 +61,25 @@ final class ReviewEdits
                 }
             }
         }
+
+        $instructions = $doc->clinicianInstructions;
+        foreach ($instructions as $i => $instruction) {
+            if (! array_key_exists($i, $edits['instructions'] ?? [])) {
+                continue;
+            }
+            $value = $edits['instructions'][$i];
+            if ($value === $instruction['text']) {
+                continue;
+            }
+            if (blank($value)) {
+                unset($instructions[$i]);
+            } elseif ($this->safety->containsDose($value)) {
+                throw ValidationException::withMessages(['edits.instructions.'.$i => __('clinician.validation.medication_dose')]);
+            } else {
+                $instructions[$i]['text'] = $this->scrubber->scrub($value, $doc->firstName);
+            }
+        }
+
+        return array_values($instructions);
     }
 }

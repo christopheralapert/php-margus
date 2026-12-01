@@ -11,9 +11,12 @@ use App\Models\Procedure;
 use App\Services\Clinician\ClinicianInput;
 use App\Services\Clinician\ClinicianLeafletGenerator;
 use App\Services\Clinician\ClinicianUnavailable;
+use App\Services\Clinician\DentalDetails;
+use App\Services\Clinician\ProcedureEntry;
 use App\Services\Clinician\ReviewEdits;
 use App\Services\Leaflet\PdfFailureResponse;
 use App\Services\Leaflet\RendersPdf;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -39,6 +42,25 @@ class ClinicianController extends Controller
         return view('clinician.create', compact('common', 'other'));
     }
 
+    public function procedures(Request $request): JsonResponse
+    {
+        $validated = $request->validate(['q' => ['nullable', 'string', 'max:120']]);
+        $query = Str::lower($validated['q'] ?? '');
+        $locale = app()->getLocale();
+        $results = Procedure::query()->active()->with('category')->orderBy('sort')->orderBy('id')->lazy()
+            ->filter(fn (Procedure $procedure) => $query === '' || Str::contains(
+                Str::lower($procedure->getTranslation('name', $locale, false).' '.$procedure->getTranslation('search_keywords', $locale, false)),
+                $query,
+            ))
+            ->take(10)->values()->map(fn (Procedure $procedure) => [
+                'slug' => $procedure->slug,
+                'name' => $procedure->getTranslation('name', $locale),
+                'category' => $procedure->category->getTranslation('name', $locale),
+            ])->all();
+
+        return response()->json($results);
+    }
+
     public function preview(GenerateLeafletRequest $request, ReviewEdits $editor): View|RedirectResponse
     {
         if (config('session.driver') === 'cookie') {
@@ -50,23 +72,27 @@ class ClinicianController extends Controller
             return redirect()->route('clinician.create')->with('status', __('clinician.duplicate'));
         }
 
-        $input = [
-            'locale' => app()->getLocale(),
-            'entries' => array_map(fn ($entry) => ['baseSlug' => $entry['baseSlug'], 'note' => $entry['note'] ?? null], $request->validated('entries')),
-            'circumstances' => $request->validated('circumstances'),
-            'notes' => $request->validated('notes'),
-            'firstName' => $request->validated('first_name'),
-            'date' => $request->procedureDate()?->format('Y-m-d'),
-        ];
+        $request->session()->forget('clinician.approved_hash');
+        $entries = $request->procedureEntries();
+        $dental = $request->validated('dental') ?? [];
+        $input = new ClinicianInput(
+            locale: app()->getLocale(),
+            entries: array_map(fn (array $entry) => new ProcedureEntry($entry['slug'] ?? null, $entry['name'] ?? null, $entry['note'] ?? null), $entries),
+            circumstances: $request->validated('circumstances'),
+            notes: $request->validated('notes'),
+            firstName: $request->validated('first_name'),
+            date: $request->procedureDate()?->format('Y-m-d'),
+            dental: DentalDetails::fromArray($dental),
+        );
         try {
-            $doc = app(ClinicianLeafletGenerator::class)->generate(new ClinicianInput(...$input));
+            $doc = app(ClinicianLeafletGenerator::class)->generate($input);
         } catch (ClinicianUnavailable $exception) {
             return redirect()->route('clinician.create')->withInput()->with('status', __('clinician.'.$exception->reason));
         } catch (Throwable) {
             return back()->withInput()->with('status', __('clinician.unavailable'));
         }
 
-        if ($input['firstName'] !== null || $input['date'] !== null) {
+        if ($input->firstName !== null || $input->date !== null) {
             Consent::create([
                 'purpose' => ConsentPurpose::PersonalisedLeaflet,
                 'user_id' => $request->user()?->id,
@@ -77,13 +103,23 @@ class ClinicianController extends Controller
         }
 
         $token = Str::random(40);
-        $request->session()->put('clinician', $input + ['snapshot' => ReviewedDocument::capture($doc), 'token' => $token]);
+        $request->session()->put('clinician', [
+            'locale' => app()->getLocale(),
+            'entries' => $entries,
+            'dental' => $dental,
+            'circumstances' => $input->circumstances,
+            'notes' => $input->notes,
+            'firstName' => $input->firstName,
+            'date' => $input->date,
+            'snapshot' => ReviewedDocument::capture($doc),
+            'token' => $token,
+        ]);
 
         if ($submission) {
             return redirect()->route('clinician.review');
         }
 
-        return view('clinician.preview', ['doc' => $doc, 'token' => $token, 'fields' => $editor->fields($doc)]);
+        return view('clinician.preview', ['doc' => $doc, 'token' => $token, 'fields' => $editor->fields($doc), 'approved' => false]);
     }
 
     public function review(Request $request, ReviewEdits $editor): View|RedirectResponse
@@ -95,14 +131,14 @@ class ClinicianController extends Controller
 
         $doc = ReviewedDocument::restore($preview['snapshot']);
 
-        return view('clinician.preview', ['doc' => $doc, 'token' => $preview['token'], 'fields' => $editor->fields($doc)]);
+        return view('clinician.preview', ['doc' => $doc, 'token' => $preview['token'], 'fields' => $editor->fields($doc), 'approved' => $this->isApproved($preview)]);
     }
 
     public function update(Request $request, ReviewEdits $editor): RedirectResponse
     {
         $validated = $request->validate([
             'token' => ['required', 'string', 'size:40'],
-            'edits' => ['required', 'array', 'max:5'],
+            'edits' => ['required', 'array', 'max:7'],
             'edits.*' => ['array', 'max:120'],
             'edits.*.*' => ['nullable', 'string', 'max:1000'],
         ]);
@@ -112,11 +148,27 @@ class ClinicianController extends Controller
         }
 
         $doc = ReviewedDocument::restore($preview['snapshot']);
-        $editor->apply($doc, $validated['edits']);
-        $request->session()->put('clinician.snapshot', ReviewedDocument::capture($doc));
+        $instructions = $editor->apply($doc, $validated['edits']);
+        $snapshot = ReviewedDocument::capture($doc);
+        $snapshot['clinicianInstructions'] = $instructions;
+        $request->session()->put('clinician.snapshot', $snapshot);
         $request->session()->put('clinician.token', Str::random(40));
+        $request->session()->forget('clinician.approved_hash');
 
         return redirect()->route('clinician.review')->with('status', __('clinician.edits_saved'));
+    }
+
+    public function approve(Request $request): RedirectResponse
+    {
+        $validated = $request->validate(['token' => ['required', 'string', 'size:40']]);
+        $preview = $request->session()->get('clinician');
+        if (! $this->matchesPreview($preview, $validated['token'])) {
+            return redirect()->route('clinician.create')->with('status', __('clinician.expired'));
+        }
+
+        $request->session()->put('clinician.approved_hash', ReviewedDocument::hash($preview['snapshot']));
+
+        return redirect()->route('clinician.review')->with('status', __('clinician.approved'));
     }
 
     public function pdf(GenerateLeafletRequest $request, RendersPdf $renderer): Response|RedirectResponse|StreamedResponse
@@ -124,6 +176,9 @@ class ClinicianController extends Controller
         $input = $request->session()->get('clinician');
         if (! $this->matchesPreview($input, $request->validated('token'))) {
             return redirect()->route('clinician.create')->with('status', __('clinician.expired'));
+        }
+        if (! $this->isApproved($input)) {
+            return redirect()->route('clinician.review')->with('status', __('clinician.approve_first'));
         }
 
         try {
@@ -133,12 +188,14 @@ class ClinicianController extends Controller
         }
 
         $format = LeafletFormat::from($request->validated('format'));
-        $response = $this->pdfFailure->download($renderer, $doc, $format, $format->filename($doc->locale), stream: true);
-        if ($response->isSuccessful()) {
-            $request->session()->forget('clinician');
-        }
 
-        return $response;
+        return $this->pdfFailure->download($renderer, $doc, $format, $format->filename($doc->locale), stream: true);
+    }
+
+    private function isApproved(array $preview): bool
+    {
+        return is_string($preview['approved_hash'] ?? null)
+            && hash_equals($preview['approved_hash'], ReviewedDocument::hash($preview['snapshot']));
     }
 
     private function matchesPreview(mixed $preview, string $token): bool

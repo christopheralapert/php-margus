@@ -22,6 +22,8 @@ final class ReviewedDocument
             'firstName' => $document->firstName,
             'date' => $document->date?->format('Y-m-d'),
             'forceDraftMarks' => $document->forceDraftMarks,
+            'clinicianInstructions' => $document->clinicianInstructions,
+            'reviewFlags' => $document->reviewFlags,
             'sections' => array_map(fn (array $section) => [
                 'procedure' => $section['procedure']->getAttributes(),
                 'category' => $section['procedure']->category->getAttributes(),
@@ -55,6 +57,16 @@ final class ReviewedDocument
             }
         }
 
-        return new LeafletDocument($snapshot['locale'], $snapshot['firstName'], $snapshot['date'] ? CarbonImmutable::createFromFormat('!Y-m-d', $snapshot['date']) : null, $sections, $general, $sharedKeys, $snapshot['forceDraftMarks'], personalized: true);
+        return new LeafletDocument(
+            $snapshot['locale'], $snapshot['firstName'], $snapshot['date'] ? CarbonImmutable::createFromFormat('!Y-m-d', $snapshot['date']) : null,
+            $sections, $general, $sharedKeys, $snapshot['forceDraftMarks'], personalized: true,
+            clinicianInstructions: $snapshot['clinicianInstructions'] ?? [],
+            reviewFlags: $snapshot['reviewFlags'] ?? [],
+        );
+    }
+
+    public static function hash(array $snapshot): string
+    {
+        return hash('sha256', json_encode($snapshot, JSON_THROW_ON_ERROR));
     }
 }

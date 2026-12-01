@@ -6,12 +6,15 @@ use App\Enums\ConsentPurpose;
 use App\Enums\LeafletFormat;
 use App\Enums\ProcedureStatus;
 use App\Http\Controllers\Clinician\ReviewedDocument;
+use App\Models\Category;
 use App\Models\Procedure;
 use App\Models\User;
 use App\Services\Clinician\ClinicianInput;
 use App\Services\Clinician\ClinicianLeafletGenerator;
+use App\Services\Clinician\ProcedureEntry;
 use App\Services\Leaflet\RendersPdf;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use RuntimeException;
@@ -20,6 +23,13 @@ use Tests\TestCase;
 class ClinicianTest extends TestCase
 {
     use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        config(['app.demo_mode' => false, 'clinician.provider' => 'fake']);
+        Http::preventStrayRequests();
+    }
 
     private function admin(): User
     {
@@ -44,20 +54,34 @@ class ClinicianTest extends TestCase
         config(['clinician.enabled' => true, 'leaflet.show_draft_marks' => false]);
         $procedures = Procedure::factory()->published()->count(6)->create();
         $this->actingAs($this->admin());
-        $entries = $procedures->map(fn ($p) => ['baseSlug' => $p->slug])->all();
-        $this->post('/en/clinician/preview', ['entries' => array_slice($entries, 0, 2)])->assertOk()->assertSee('DRAFT')->assertSee('Sample procedure')->assertSee(__('wizard.draft', [], 'en'));
+        $entries = $procedures->map(fn ($p) => ['slug' => $p->slug])->all();
+        $this->post('/en/clinician/preview', ['entries' => $entries])->assertOk()->assertSee('DRAFT')->assertSee('Sample procedure')->assertSee(__('wizard.draft', [], 'en'));
     }
 
     public function test_validation_rejects_invalid_entries(): void
     {
         config(['clinician.enabled' => true]);
-        $procedures = Procedure::factory()->count(6)->create();
-        $entries = $procedures->map(fn ($p) => ['baseSlug' => $p->slug])->all();
+        $procedures = Procedure::factory()->count(7)->create();
+        $entries = $procedures->map(fn ($p) => ['slug' => $p->slug])->all();
         $this->actingAs($this->admin());
         $this->post('/en/clinician/preview', [])->assertSessionHasErrors('entries');
         $this->post('/en/clinician/preview', ['entries' => $entries])->assertSessionHasErrors('entries');
-        $this->post('/en/clinician/preview', ['entries' => [['baseSlug' => 'missing']]])->assertSessionHasErrors('entries.0.baseSlug');
-        $this->post('/en/clinician/preview', ['entries' => [['baseSlug' => $procedures[0]->slug, 'note' => "bad\ntext"]]])->assertSessionHasErrors('entries.0.note');
+        $this->post('/en/clinician/preview', ['entries' => [['slug' => 'missing']]])->assertSessionHasErrors('entries.0.slug');
+        $this->post('/en/clinician/preview', ['entries' => [['slug' => $procedures[0]->slug, 'note' => str_repeat('a', 301)]]])->assertSessionHasErrors('entries.0.note');
+        $this->post('/en/clinician/preview', ['entries' => [$entries[0], $entries[0]]])->assertSessionHasErrors('entries.1.slug');
+        $this->post('/en/clinician/preview', ['entries' => [['note' => 'No procedure']]])->assertSessionHasErrors('entries.0.name');
+        $inactive = Procedure::factory()->create(['is_active' => false]);
+        $this->post('/en/clinician/preview', ['entries' => [['slug' => $inactive->slug]]])->assertSessionHasErrors('entries.0.slug');
+        $this->post('/en/clinician/preview', ['entries' => [$entries[0] + ['name' => ['ignored']]]])->assertOk();
+    }
+
+    public function test_custom_entries_are_deduplicated_case_insensitively_in_input_order(): void
+    {
+        config(['clinician.enabled' => true]);
+        $first = ['name' => 'Õmbluste eemaldamine', 'note' => 'Keep this note.'];
+        $this->actingAs($this->admin())->post('/en/clinician/preview', [
+            'entries' => [$first, ['name' => 'ÕMBLUSTE EEMALDAMINE'], ['name' => 'Juureravi']],
+        ])->assertOk()->assertSessionHas('clinician.entries', [$first, ['name' => 'Juureravi']]);
     }
 
     public function test_checkbox_fallback_keeps_selected_notes_and_parses_date(): void
@@ -73,15 +97,98 @@ class ClinicianTest extends TestCase
             ->assertSessionHas('clinician.date', now()->format('Y-m-d'));
     }
 
-    public function test_downloads_and_clears_session(): void
+    public function test_custom_and_dental_details_are_validated_and_instructions_round_trip_verbatim(): void
+    {
+        config(['clinician.enabled' => true, 'clinician.provider' => 'fake']);
+        $catalogue = Procedure::factory()->withContent()->create();
+        $this->actingAs($this->admin());
+        $input = [
+            'entries' => [
+                ['name' => 'Juuretipu resektsioon', 'note' => '  Site 36 — review healing.  '],
+                ['slug' => $catalogue->slug],
+            ],
+            'first_name' => 'Mari',
+            'consent' => '1',
+            'notes' => "Leave this wording unchanged.\nMari: bring the written instructions.",
+            'dental' => [
+                'teeth' => '85, 36 11, 51 36',
+                'location' => 'lower_left',
+                'sutures' => 'dissolvable',
+                'temporary_restoration' => 'yes',
+                'anaesthesia' => 'local',
+                'medication' => '  Use your medication as prescribed by your doctor.  ',
+                'follow_up' => 'Bring your written instructions to the review.',
+            ],
+        ];
+        $this->post('/en/clinician/preview', $input)->assertOk()
+            ->assertSee('Juuretipu resektsioon')->assertSee($catalogue->getTranslation('name', 'en'))
+            ->assertSee(__('clinician.custom_review_flag', [], 'en'));
+        $snapshot = session('clinician.snapshot');
+        $doc = ReviewedDocument::restore($snapshot);
+        $this->assertSame($snapshot, ReviewedDocument::capture($doc));
+        $this->assertSame([
+            '11, 36, 51, 85',
+            $input['dental']['medication'],
+            $input['dental']['follow_up'],
+            "Leave this wording unchanged.\n[name]: bring the written instructions.",
+            $input['entries'][0]['note'],
+        ], array_column($doc->clinicianInstructions, 'text'));
+        $this->assertSame('Juuretipu resektsioon', $doc->clinicianInstructions[4]['label']);
+        $this->assertSame('custom-juuretipu-resektsioon', $doc->sections[0]['procedure']->slug);
+        $this->assertDatabaseCount('procedures', 1);
+        $this->get('/en/clinician/review')->assertOk()->assertSee('11, 36, 51, 85')->assertSee('Leave this wording unchanged.');
+
+        foreach ([
+            'teeth' => '19, 56, 90',
+            'location' => 'centre',
+            'sutures' => 'permanent',
+            'temporary_restoration' => 'maybe',
+            'anaesthesia' => 'unknown',
+            'medication' => 'Take 20 mg.',
+        ] as $field => $value) {
+            $invalid = array_replace_recursive($input, ['dental' => [$field => $value]]);
+            $this->post('/en/clinician/preview', $invalid)->assertSessionHasErrors('dental.'.$field);
+        }
+        $this->post('/en/clinician/preview', array_replace_recursive($input, ['dental' => ['medication' => 'Take 2 tablets.']]))
+            ->assertSessionHasErrors(['dental.medication' => __('clinician.validation.medication_dose', [], 'en')]);
+        $this->post('/en/clinician/preview', array_replace_recursive($input, ['dental' => ['teeth' => implode(' ', [...range(11, 18), ...range(21, 28), 31])]]))
+            ->assertSessionHasErrors('dental.teeth');
+    }
+
+    public function test_search_matches_active_name_and_keywords_in_the_requested_locale(): void
+    {
+        config(['clinician.enabled' => true]);
+        $category = Category::factory()->create(['name' => ['et' => 'Hambaravi', 'en' => 'Dental']]);
+        $procedure = Procedure::factory()->for($category)->create([
+            'name' => ['et' => 'Õmbluse eemaldamine', 'en' => 'Suture removal'],
+            'search_keywords' => ['et' => 'järelravi', 'en' => 'stitches'],
+        ]);
+        Procedure::factory()->for($category)->create(['name' => ['et' => 'Õmblus', 'en' => 'Stitches'], 'is_active' => false]);
+        $this->actingAs($this->admin())->getJson('/et/clinician/procedures?q=%C3%95MBLUS')->assertExactJson([
+            ['slug' => $procedure->slug, 'name' => 'Õmbluse eemaldamine', 'category' => 'Hambaravi'],
+        ]);
+        $this->getJson('/en/clinician/procedures?q=stitches')->assertJsonCount(1)->assertJsonFragment(['slug' => $procedure->slug]);
+        $this->getJson('/et/clinician/procedures?q=stitches')->assertExactJson([]);
+        Procedure::factory()->count(11)->create(['search_keywords' => ['et' => 'järelravi']]);
+        $this->getJson('/et/clinician/procedures?q=j%C3%A4relravi')->assertJsonCount(10);
+    }
+
+    public function test_both_formats_download_after_approval_from_the_same_snapshot(): void
     {
         config(['clinician.enabled' => true]);
         Storage::fake('local');
         $procedure = Procedure::factory()->withContent()->create();
         $this->actingAs($this->admin());
+        $this->post('/et/clinician/preview', ['entries' => [['slug' => $procedure->slug]]])->assertOk();
+        $token = session('clinician.token');
+        $this->post('/et/clinician/pdf', ['format' => 'a5', 'token' => $token])
+            ->assertRedirect('/et/clinician/review')->assertSessionHas('status', __('clinician.approve_first'));
+        $this->post('/et/clinician/approve', ['token' => $token])
+            ->assertRedirect('/et/clinician/review')->assertSessionHas('status', __('clinician.approved'))
+            ->assertSessionHas('clinician.approved_hash', hash('sha256', json_encode(session('clinician.snapshot'), JSON_THROW_ON_ERROR)));
+
         foreach (['a5', 'trifold'] as $format) {
-            $this->post('/et/clinician/preview', ['entries' => [['baseSlug' => $procedure->slug]]])->assertOk();
-            $response = $this->post('/et/clinician/pdf', ['format' => $format, 'token' => session('clinician.token')])->assertOk()->assertHeader('Content-Type', 'application/pdf')->assertHeader('Cache-Control', 'no-store, private')->assertSessionMissing('clinician');
+            $response = $this->post('/et/clinician/pdf', ['format' => $format, 'token' => $token])->assertOk()->assertHeader('Content-Type', 'application/pdf')->assertHeader('Cache-Control', 'no-store, private')->assertSessionHas('clinician.token', $token);
             $this->assertStringStartsWith('%PDF', $response->streamedContent());
             $this->assertStringContainsString('attachment', $response->headers->get('Content-Disposition'));
         }
@@ -93,7 +200,7 @@ class ClinicianTest extends TestCase
         config(['clinician.enabled' => true]);
         $procedure = Procedure::factory()->create();
         $this->actingAs($this->admin());
-        $input = ['entries' => [['baseSlug' => $procedure->slug]], 'first_name' => 'Mari'];
+        $input = ['entries' => [['slug' => $procedure->slug]], 'first_name' => 'Mari'];
         $this->post('/et/clinician/preview', $input)->assertSessionHasErrors('consent');
         $this->post('/et/clinician/preview', $input + ['consent' => '1'])->assertOk();
         $this->assertDatabaseHas('consents', ['user_id' => auth()->id(), 'purpose' => ConsentPurpose::PersonalisedLeaflet->value]);
@@ -104,11 +211,13 @@ class ClinicianTest extends TestCase
         config(['clinician.enabled' => true]);
         $procedure = Procedure::factory()->create();
         $this->actingAs($this->admin());
-        $input = ['entries' => [['baseSlug' => $procedure->slug]]];
+        $input = ['entries' => [['slug' => $procedure->slug]]];
         $this->post('/et/clinician/preview', $input)->assertOk();
         $stale = session('clinician.token');
-        $this->post('/et/clinician/preview', $input)->assertOk();
+        $this->post('/et/clinician/approve', ['token' => $stale])->assertRedirect('/et/clinician/review');
+        $this->post('/et/clinician/preview', $input)->assertOk()->assertSessionMissing('clinician.approved_hash');
         $this->post('/et/clinician/pdf', ['format' => 'a5', 'token' => $stale])->assertRedirect();
+        $this->post('/et/clinician/approve', ['token' => $stale])->assertRedirect('/et/clinician');
         $this->assertNotSame($stale, session('clinician.token'));
     }
 
@@ -116,14 +225,15 @@ class ClinicianTest extends TestCase
     {
         config(['clinician.enabled' => true]);
         $procedure = Procedure::factory()->withContent()->create();
-        $input = new ClinicianInput('et', [['baseSlug' => $procedure->slug, 'note' => null]]);
+        $input = new ClinicianInput('et', [new ProcedureEntry($procedure->slug)]);
         $document = app(ClinicianLeafletGenerator::class)->generate($input);
         $this->mock(ClinicianLeafletGenerator::class)->shouldReceive('generate')->once()->andReturn($document);
-        $this->actingAs($this->admin())->post('/et/clinician/preview', ['entries' => [['baseSlug' => $procedure->slug]]])->assertOk();
+        $this->actingAs($this->admin())->post('/et/clinician/preview', ['entries' => [['slug' => $procedure->slug]]])->assertOk();
         $snapshot = session('clinician.snapshot');
         $restored = ReviewedDocument::restore(json_decode(json_encode($snapshot, JSON_THROW_ON_ERROR), true, 512, JSON_THROW_ON_ERROR));
         $this->assertSame($document->sections[0]['procedure']->getTranslations('summary'), $restored->sections[0]['procedure']->getTranslations('summary'));
         $this->assertSame($document->sections[0]['procedure']->adviceItems->count(), $restored->sections[0]['procedure']->adviceItems->count());
+        $this->post('/et/clinician/approve', ['token' => session('clinician.token')])->assertRedirect('/et/clinician/review');
         $this->post('/et/clinician/pdf', ['format' => 'a5', 'token' => session('clinician.token')])->assertOk();
     }
 
@@ -131,7 +241,7 @@ class ClinicianTest extends TestCase
     {
         config(['clinician.enabled' => true, 'session.driver' => 'cookie']);
         $procedure = Procedure::factory()->create();
-        $this->actingAs($this->admin())->post('/et/clinician/preview', ['entries' => [['baseSlug' => $procedure->slug]]])->assertRedirect()->assertSessionHas('status', __('clinician.session_unavailable'));
+        $this->actingAs($this->admin())->post('/et/clinician/preview', ['entries' => [['slug' => $procedure->slug]]])->assertRedirect()->assertSessionHas('status', __('clinician.session_unavailable'));
     }
 
     public function test_generator_failure_is_friendly(): void
@@ -139,7 +249,7 @@ class ClinicianTest extends TestCase
         config(['clinician.enabled' => true]);
         $procedure = Procedure::factory()->create();
         $this->mock(ClinicianLeafletGenerator::class)->shouldReceive('generate')->andThrow(new RuntimeException('sensitive'));
-        $this->actingAs($this->admin())->from('/et/clinician')->post('/et/clinician/preview', ['entries' => [['baseSlug' => $procedure->slug]]])->assertRedirect('/et/clinician')->assertSessionHas('status', __('clinician.unavailable'));
+        $this->actingAs($this->admin())->from('/et/clinician')->post('/et/clinician/preview', ['entries' => [['slug' => $procedure->slug]]])->assertRedirect('/et/clinician')->assertSessionHas('status', __('clinician.unavailable'));
     }
 
     public function test_browser_submission_redirects_and_cannot_be_replayed(): void
@@ -149,7 +259,7 @@ class ClinicianTest extends TestCase
         $this->actingAs($this->admin());
         $input = [
             'submission' => (string) Str::uuid(),
-            'entries' => [['baseSlug' => $procedure->slug]],
+            'entries' => [['slug' => $procedure->slug]],
             'notes' => 'Use short sentences',
             'circumstances' => 'Limited hand mobility',
         ];
@@ -163,20 +273,25 @@ class ClinicianTest extends TestCase
     {
         config(['clinician.enabled' => true]);
         $procedure = Procedure::factory()->withContent()->create();
-        $this->actingAs($this->admin())->post('/en/clinician/preview', ['entries' => [['baseSlug' => $procedure->slug]]])->assertOk();
+        $this->actingAs($this->admin())->post('/en/clinician/preview', ['entries' => [['slug' => $procedure->slug]], 'notes' => 'Original instructions'])->assertOk();
         $token = session('clinician.token');
+        $this->post('/en/clinician/approve', ['token' => $token])->assertRedirect('/en/clinician/review');
         $this->from('/en/clinician/review')->post('/en/clinician/review', [
             'token' => $token, 'edits' => [['procedure_summary' => 'Use 20 mg.']],
         ])->assertSessionHasErrors('edits');
         $this->post('/en/clinician/review', [
-            'token' => $token, 'edits' => [['procedure_summary' => 'Revised recovery summary']],
-        ])->assertRedirect('/en/clinician/review');
-        $this->get('/en/clinician/review')->assertSee('Revised recovery summary');
+            'token' => $token, 'edits' => [0 => ['procedure_summary' => 'Revised recovery summary'], 'instructions' => ['Revised instructions']],
+        ])->assertRedirect('/en/clinician/review')->assertSessionMissing('clinician.approved_hash');
+        $this->get('/en/clinician/review')->assertSee('Revised recovery summary')->assertSee('Revised instructions');
         $this->post('/en/clinician/pdf', ['token' => $token, 'format' => 'trifold'])->assertRedirect('/en/clinician');
+        $this->post('/en/clinician/pdf', ['token' => session('clinician.token'), 'format' => 'trifold'])
+            ->assertRedirect('/en/clinician/review')->assertSessionHas('status', __('clinician.approve_first', [], 'en'));
         $this->mock(RendersPdf::class)->shouldReceive('render')->once()
             ->withArgs(fn ($doc, $print, $categoryProof, $format) => $doc->text($doc->sections[0]['procedure'], 'summary') === 'Revised recovery summary'
+                && $doc->clinicianInstructions[0]['text'] === 'Revised instructions'
                 && $format === LeafletFormat::Trifold)
             ->andReturn('%PDF');
+        $this->post('/en/clinician/approve', ['token' => session('clinician.token')])->assertRedirect('/en/clinician/review');
         $this->post('/en/clinician/pdf', ['token' => session('clinician.token'), 'format' => 'trifold'])->assertOk();
     }
 
@@ -212,7 +327,7 @@ class ClinicianTest extends TestCase
         foreach (['en' => 'Recovery', 'et' => 'Taastumine'] as $locale => $summary) {
             $this->get("/{$locale}/l/{$procedure->slug}")->assertOk()->assertSee($summary)
                 ->assertDontSee(__('wizard.draft', [], $locale));
-            $this->post("/{$locale}/clinician/preview", ['entries' => [['baseSlug' => $procedure->slug]]])
+            $this->post("/{$locale}/clinician/preview", ['entries' => [['slug' => $procedure->slug]]])
                 ->assertOk()->assertSee($summary)->assertDontSee(__('wizard.draft', [], $locale))
                 ->assertSee(__('app.demo_environment', [], $locale));
         }

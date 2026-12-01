@@ -18,6 +18,7 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->trimStrings(except: ['notes', 'entry_notes.*', 'entries.*.note', 'dental.medication', 'dental.follow_up', 'edits.instructions.*']);
         $middleware->web(prepend: [SecurityHeaders::class], append: [ValidateIntendedUrl::class]);
         $middleware->prependToPriorityList(
             before: [AuthenticatesRequests::class, RedirectIfAuthenticated::class, SubstituteBindings::class],

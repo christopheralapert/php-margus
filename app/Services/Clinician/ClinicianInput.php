@@ -11,7 +11,7 @@ namespace App\Services\Clinician;
 final readonly class ClinicianInput
 {
     /**
-     * @param  list<array{baseSlug: string, note: ?string}>  $entries  chosen procedures and optional per-procedure note
+     * @param  list<ProcedureEntry>  $entries
      */
     public function __construct(
         public string $locale,
@@ -20,5 +20,6 @@ final readonly class ClinicianInput
         public ?string $firstName = null,
         public ?string $date = null,
         public ?string $circumstances = null,
+        public DentalDetails $dental = new DentalDetails,
     ) {}
 }

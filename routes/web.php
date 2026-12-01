@@ -72,10 +72,12 @@ Route::prefix('{locale}')
         Route::prefix('clinician')->name('clinician.')
             ->middleware(['auth', 'verified', 'can:admin'])
             ->group(function () {
-                Route::get('/', [ClinicianController::class, 'create'])->name('create');
-                Route::get('/review', [ClinicianController::class, 'review'])->name('review');
+                Route::get('/', [ClinicianController::class, 'create'])->name('create')->block();
+                Route::get('/procedures', [ClinicianController::class, 'procedures'])->name('procedures')->middleware('throttle:60,1')->block();
+                Route::get('/review', [ClinicianController::class, 'review'])->name('review')->block();
                 Route::post('/review', [ClinicianController::class, 'update'])->name('update')->block();
-                Route::post('/preview', [ClinicianController::class, 'preview'])->name('preview');
+                Route::post('/preview', [ClinicianController::class, 'preview'])->name('preview')->block(max(10, config('clinician.openai.timeout') + 10));
+                Route::post('/approve', [ClinicianController::class, 'approve'])->name('approve')->block();
                 Route::post('/pdf', [ClinicianController::class, 'pdf'])->name('pdf')->block();
             });
 

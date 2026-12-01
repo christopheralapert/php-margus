@@ -7,8 +7,11 @@ use App\Enums\TimelinePhase;
 
 final readonly class ClinicianContent
 {
-    /** @param list<array<string, mixed>> $procedures */
-    public function __construct(public array $procedures) {}
+    /**
+     * @param  list<array<string, mixed>>  $procedures
+     * @param  list<array{et: string, en: string}>  $reviewFlags
+     */
+    public function __construct(public array $procedures, public array $reviewFlags = []) {}
 
     /** OpenAI strict schemas require every property, including nullable ones, to be required. */
     public static function schema(): array
@@ -22,9 +25,12 @@ final readonly class ClinicianContent
             $advice[$section->value] = ['type' => 'array', 'items' => $item];
         }
         $step = $object(['phase' => ['type' => 'string', 'enum' => array_column(TimelinePhase::cases(), 'value')], 'marker' => $translated, 'title' => $translated, 'body' => $translated]);
-        $procedure = $object(['base_slug' => $string, 'name' => $translated, 'summary' => $translated, 'follow_up' => $translated, 'keywords' => $translated, 'timeline' => ['type' => 'array', 'items' => $step, 'minItems' => 4, 'maxItems' => 4], 'advice' => $object($advice)]);
+        $procedure = $object(['ref' => $string, 'name' => $translated, 'summary' => $translated, 'follow_up' => $translated, 'keywords' => $translated, 'timeline' => ['type' => 'array', 'items' => $step, 'minItems' => 4, 'maxItems' => 4], 'advice' => $object($advice)]);
 
-        return $object(['procedures' => ['type' => 'array', 'items' => $procedure]]);
+        return $object([
+            'procedures' => ['type' => 'array', 'items' => $procedure],
+            'review_flags' => ['type' => 'array', 'items' => $translated],
+        ]);
     }
 
     /** Validate untrusted provider output before normalizing it for rendering. */
