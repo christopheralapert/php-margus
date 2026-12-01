@@ -7,7 +7,6 @@ use App\Http\Requests\LeafletRequest;
 use App\Services\Clinician\ClinicianSafety;
 use App\Services\Clinician\DentalDetails;
 use Closure;
-use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
 class GenerateLeafletRequest extends LeafletRequest
@@ -79,26 +78,6 @@ class GenerateLeafletRequest extends LeafletRequest
     public function procedureEntries(): array
     {
         return self::uniqueEntries($this->validated('entries'));
-    }
-
-    public static function submittedProcedureCount(Request $request): int
-    {
-        if (! $request->has('entries')) {
-            $selected = $request->input('selected');
-
-            return is_array($selected) ? min(6, count($selected)) : 0;
-        }
-
-        $entries = $request->input('entries');
-        if (! is_array($entries) || count($entries) > 6) {
-            return 0;
-        }
-
-        // Session locking runs before validation. Only count entries with usable identifiers.
-        return count(self::uniqueEntries(array_filter($entries, fn ($entry) => is_array($entry) && (
-            is_string($entry['slug'] ?? null) ||
-            (! isset($entry['slug']) && is_string($entry['name'] ?? null))
-        ))));
     }
 
     private static function uniqueEntries(array $entries): array

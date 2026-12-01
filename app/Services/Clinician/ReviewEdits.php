@@ -55,7 +55,12 @@ final class ReviewEdits
                 if ($this->safety->containsDose($value) || (in_array($field, ['name', 'marker', 'title'], true) && mb_strlen($value) > 180)) {
                     throw ValidationException::withMessages(['edits' => __('clinician.invalid_edit')]);
                 }
-                $model->setTranslation($field, $doc->locale, $value);
+                $translations = $model->getTranslations($field);
+                if (isset($translations['et'], $translations['en']) && $translations['et'] === $translations['en']) {
+                    $model->setTranslations($field, ['et' => $value, 'en' => $value]);
+                } else {
+                    $model->setTranslation($field, $doc->locale, $value);
+                }
                 if ($field === 'text') {
                     $model->merge_key = null;
                 }

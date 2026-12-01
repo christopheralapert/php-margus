@@ -4,7 +4,6 @@ namespace App\Console;
 
 use App\Enums\AdviceSection;
 use App\Enums\TimelinePhase;
-use App\Services\Clinician\ClinicianContent;
 use App\Services\Clinician\ClinicianInput;
 use App\Services\Clinician\ClinicianSafety;
 use App\Services\Clinician\DentalDetails;
@@ -29,10 +28,7 @@ final class ClinicianSamples
     public function documents(): Generator
     {
         foreach (self::CASES as $name => [$case, $procedures, $dental]) {
-            $content = new ClinicianContent(
-                array_map($this->procedure(...), $procedures, array_keys($procedures)),
-                [$this->translation('review_flag')],
-            );
+            $content = array_map($this->procedure(...), $procedures, array_keys($procedures));
             foreach (['et', 'en'] as $locale) {
                 $entries = array_map(fn (string $procedure): ProcedureEntry => match ($procedure) {
                     'extraction' => new ProcedureEntry('tooth-extraction'),
@@ -52,12 +48,12 @@ final class ClinicianSamples
                 );
                 $sections = [];
                 foreach ($this->factory->catalogue($input) as $index => $base) {
-                    $clean = $this->safety->sanitize($content->procedures[$index], $base, seedFallback: false);
+                    $clean = $this->safety->sanitize($content[$index], $base, seedFallback: false);
                     $visual = $base ?? $this->factory->customVisual($this->factory->scrub($entries[$index]->customName, $input));
                     $sections[] = $this->factory->section($clean, $visual, $index);
                 }
 
-                yield "$name-$locale" => $this->factory->document($input, $sections, $content->reviewFlags);
+                yield "$name-$locale" => $this->factory->document($input, $sections, [__('clinician_samples.review_flag', [], $locale)]);
             }
         }
     }

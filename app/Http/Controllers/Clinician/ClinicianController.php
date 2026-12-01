@@ -70,7 +70,7 @@ class ClinicianController extends Controller
 
         $submission = $request->validated('submission');
         $entries = $request->procedureEntries();
-        if ($submission && ! Cache::add('clinician:submission:'.hash('sha256', $request->user()->getAuthIdentifier().':'.$submission), true, GenerationTimeout::forProcedures(count($entries)))) {
+        if ($submission && ! Cache::add('clinician:submission:'.hash('sha256', $request->user()->getAuthIdentifier().':'.$submission), true, GenerationTimeout::execution())) {
             return redirect()->route('clinician.create')->with('status', __('clinician.duplicate'));
         }
 
@@ -90,7 +90,7 @@ class ClinicianController extends Controller
         } catch (ClinicianUnavailable $exception) {
             return redirect()->route('clinician.create')->withInput()->with('status', __('clinician.'.$exception->reason));
         } catch (Throwable) {
-            return back()->withInput()->with('status', __('clinician.unavailable'));
+            return redirect()->route('clinician.create')->withInput()->with('status', __('clinician.unavailable'));
         }
 
         if ($input->firstName !== null || $input->date !== null) {

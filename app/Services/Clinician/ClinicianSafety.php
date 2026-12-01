@@ -19,12 +19,12 @@ final class ClinicianSafety
 
     private const EMERGENCY = ['et' => 'Kui sul tekib hingamisraskus, rindkerevalu, tugev verejooks või minestus, helista 112.', 'en' => 'Call 112 if you develop difficulty breathing, chest pain, heavy bleeding or fainting.', 'merge_key' => 'general.red_flag_112'];
 
-    public function sanitize(array $content, ?Procedure $base, bool $seedFallback = true): array
+    public function sanitize(array $content, ?Procedure $base, bool $seedFallback = true, ?string $displayLocale = null): array
     {
         $base?->loadMissing(['timelineSteps', 'adviceItems']);
         $result = [];
         foreach (['name' => 'name', 'summary' => 'summary', 'follow_up' => 'follow_up', 'keywords' => 'search_keywords'] as $key => $field) {
-            $result[$key] = $this->translation($content[$key] ?? [], $base?->getTranslations($field), $key === 'name' ? 180 : 1000);
+            $result[$key] = $this->translation($content[$key] ?? [], $base?->getTranslations($field), $key === 'name' ? 180 : 1000, $displayLocale);
         }
         $result['timeline'] = [];
         foreach (TimelinePhase::cases() as $phase) {
@@ -32,10 +32,12 @@ final class ClinicianSafety
             $fallback = $base?->timelineSteps->first(fn ($step) => $step->phase === $phase);
             $step = ['phase' => $phase->value];
             foreach (['marker', 'title', 'body'] as $field) {
-                $step[$field] = $this->translation($generated[$field] ?? [], $fallback?->getTranslations($field) ?? $base?->getTranslations('summary'), $field === 'body' ? 1000 : 180);
+                $step[$field] = $this->translation($generated[$field] ?? [], $fallback?->getTranslations($field) ?? $base?->getTranslations('summary'), $field === 'body' ? 1000 : 180, $displayLocale);
             }
             $result['timeline'][] = $step;
         }
+        $required = $this->requiredAdvice($displayLocale);
+        $emergency = $required['red_flag'][0];
         $result['advice'] = [];
         foreach (AdviceSection::cases() as $section) {
             $items = $content['advice'][$section->value] ?? [];
@@ -47,14 +49,15 @@ final class ClinicianSafety
                 if (! is_array($item)) {
                     continue;
                 }
-                $text = $this->translation($item, $translations, 1000);
+                $original = $displayLocale === null ? $item : $this->sameText($item['text']);
+                $text = $this->translation($displayLocale === null ? $item : $item['text'], $translations, 1000, $displayLocale);
                 if ($section === AdviceSection::Pain && (
-                    preg_match(self::PRESCRIPTION_ADVICE['et'], $text['et']) ||
-                    preg_match(self::PRESCRIPTION_ADVICE['en'], $text['en'])
+                    preg_match(self::PRESCRIPTION_ADVICE[$displayLocale ?? 'et'], $text[$displayLocale ?? 'et']) ||
+                    ($displayLocale === null && preg_match(self::PRESCRIPTION_ADVICE['en'], $text['en']))
                 )) {
                     continue;
                 }
-                if ($section === AdviceSection::RedFlag && $text === ['et' => self::EMERGENCY['et'], 'en' => self::EMERGENCY['en']]) {
+                if ($section === AdviceSection::RedFlag && $text + ['merge_key' => self::EMERGENCY['merge_key']] === $emergency) {
                     continue;
                 }
                 $key = is_string($item['merge_key'] ?? null) ? $item['merge_key'] : null;
@@ -62,17 +65,17 @@ final class ClinicianSafety
                     && $key !== self::EMERGENCY['merge_key']
                     && strlen($key) <= 80
                     && preg_match('/\A[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)*\z/', $key)
-                    && is_string($item['et'] ?? null) && is_string($item['en'] ?? null)
-                    && $text === ['et' => trim($item['et']), 'en' => trim($item['en'])];
+                    && is_string($original['et'] ?? null) && is_string($original['en'] ?? null)
+                    && $text === ['et' => trim($original['et']), 'en' => trim($original['en'])];
                 $result['advice'][$section->value][] = $text + ['merge_key' => $validKey ? $key : null];
             }
             if ($section === AdviceSection::Pain) {
-                $result['advice']['pain'][] = self::PAIN + ['merge_key' => null];
+                $result['advice']['pain'][] = $required['pain'][0];
             } elseif ($seedFallback && $base !== null && $result['advice'][$section->value] === []) {
-                $result['advice'][$section->value][] = $this->translation([], $translations, 1000) + ['merge_key' => null];
+                $result['advice'][$section->value][] = $this->translation([], $translations, 1000, $displayLocale) + ['merge_key' => null];
             }
         }
-        $result['advice']['red_flag'][] = self::EMERGENCY;
+        $result['advice']['red_flag'][] = $required['red_flag'][0];
 
         return $result;
     }
@@ -87,19 +90,25 @@ final class ClinicianSafety
         return in_array($text, [self::PAIN[$locale], self::EMERGENCY[$locale]], true);
     }
 
-    public function requiredAdvice(): array
+    public function requiredAdvice(?string $displayLocale = null): array
     {
         return [
-            'pain' => [self::PAIN + ['merge_key' => null]],
-            'red_flag' => [self::EMERGENCY],
+            'pain' => [($displayLocale === null ? self::PAIN : $this->sameText(self::PAIN[$displayLocale])) + ['merge_key' => null]],
+            'red_flag' => [$displayLocale === null ? self::EMERGENCY : $this->sameText(self::EMERGENCY[$displayLocale]) + ['merge_key' => self::EMERGENCY['merge_key']]],
         ];
     }
 
-    private function translation(mixed $value, ?array $fallback, int $limit): array
+    private function sameText(string $text): array
+    {
+        return ['et' => $text, 'en' => $text];
+    }
+
+    private function translation(mixed $value, ?array $fallback, int $limit, ?string $displayLocale): array
     {
         $result = [];
-        foreach (['et', 'en'] as $locale) {
-            $text = is_array($value) && is_string($value[$locale] ?? null) ? trim($value[$locale]) : '';
+        foreach ($displayLocale === null ? ['et', 'en'] : [$displayLocale] as $locale) {
+            $original = is_string($value) ? $value : ($value[$locale] ?? null);
+            $text = is_string($original) ? trim($original) : '';
             if ($text === '') {
                 if ($fallback === null) {
                     throw new ClinicianUnavailable('provider_output');
@@ -114,6 +123,6 @@ final class ClinicianSafety
             $result[$locale] = preg_match(self::DOSE, $text) ? self::PAIN[$locale] : $text;
         }
 
-        return $result;
+        return $displayLocale === null ? $result : $this->sameText($result[$displayLocale]);
     }
 }

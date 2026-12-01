@@ -8,28 +8,27 @@ use App\Enums\TimelinePhase;
 final readonly class ClinicianContent
 {
     /**
-     * @param  list<array<string, mixed>>  $procedures
-     * @param  list<array{et: string, en: string}>  $reviewFlags
+     * @param  array<string, mixed>  $procedure
+     * @param  list<string>  $reviewFlags
      */
-    public function __construct(public array $procedures, public array $reviewFlags = []) {}
+    public function __construct(public array $procedure, public array $reviewFlags) {}
 
     /** OpenAI strict schemas require every property, including nullable ones, to be required. */
     public static function schema(): array
     {
         $object = static fn (array $properties): array => ['type' => 'object', 'properties' => $properties, 'required' => array_keys($properties), 'additionalProperties' => false];
         $string = ['type' => 'string'];
-        $translated = $object(['et' => $string, 'en' => $string]);
-        $item = $object(['et' => $string, 'en' => $string, 'merge_key' => ['type' => ['string', 'null']]]);
+        $item = $object(['text' => $string, 'merge_key' => ['type' => ['string', 'null']]]);
         $advice = [];
         foreach (AdviceSection::cases() as $section) {
             $advice[$section->value] = ['type' => 'array', 'items' => $item];
         }
-        $step = $object(['phase' => ['type' => 'string', 'enum' => array_column(TimelinePhase::cases(), 'value')], 'marker' => $translated, 'title' => $translated, 'body' => $translated]);
-        $procedure = $object(['ref' => $string, 'name' => $translated, 'summary' => $translated, 'follow_up' => $translated, 'keywords' => $translated, 'timeline' => ['type' => 'array', 'items' => $step, 'minItems' => 4, 'maxItems' => 4], 'advice' => $object($advice)]);
+        $step = $object(['phase' => ['type' => 'string', 'enum' => array_column(TimelinePhase::cases(), 'value')], 'marker' => $string, 'title' => $string, 'body' => $string]);
+        $procedure = $object(['ref' => $string, 'name' => $string, 'summary' => $string, 'follow_up' => $string, 'keywords' => $string, 'timeline' => ['type' => 'array', 'items' => $step, 'minItems' => 4, 'maxItems' => 4], 'advice' => $object($advice)]);
 
         return $object([
-            'procedures' => ['type' => 'array', 'items' => $procedure],
-            'review_flags' => ['type' => 'array', 'items' => $translated],
+            'procedure' => $procedure,
+            'review_flags' => ['type' => 'array', 'items' => $string],
         ]);
     }
 

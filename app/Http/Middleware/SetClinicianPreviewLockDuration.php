@@ -2,7 +2,6 @@
 
 namespace App\Http\Middleware;
 
-use App\Http\Requests\Clinician\GenerateLeafletRequest;
 use App\Services\Clinician\GenerationTimeout;
 use Closure;
 use Illuminate\Http\Request;
@@ -15,7 +14,7 @@ final class SetClinicianPreviewLockDuration
         $route = $request->route();
         $lockSeconds = $route->locksFor();
         $waitSeconds = $route->waitsFor();
-        $route->block(GenerationTimeout::forProcedures(GenerateLeafletRequest::submittedProcedureCount($request)), $waitSeconds);
+        $route->block(GenerationTimeout::execution(), $waitSeconds);
 
         try {
             return $next($request);

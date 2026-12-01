@@ -43,6 +43,7 @@
         'dental' => $dental,
         'dentalErrors' => $dental->keys()->filter(fn ($key) => $errors->has('dental.'.$key))->values(),
         'searchUrl' => route('clinician.procedures'),
+        'progress' => __('clinician.progress'),
         'labels' => [
             'limit' => __('clinician.limit'),
             'selected' => __('clinician.already_selected'),
@@ -58,11 +59,11 @@
     <p class="mt-5 rounded-xl border border-amber-300 bg-amber-50 p-4">{{ __('clinician.disclaimer') }}</p>
 @endif
 @if ($errors->any())
-    <p role="alert" class="mt-5 rounded-xl bg-red-50 p-4 text-red-900">{{ __('clinician.errors') }}</p>
+    <p id="clinician-errors" role="alert" class="mt-5 rounded-xl bg-red-50 p-4 text-red-900">{{ __('clinician.errors') }}</p>
 @endif
 
-<div class="mt-8" x-data="clinicianPicker({{ Js::from($picker) }})" @pageshow.window="submitting = false">
-    <form method="POST" action="{{ route('clinician.preview') }}" class="space-y-8" @submit="startSubmission($event)" :aria-busy="submitting.toString()">
+<div class="mt-8" x-data="clinicianPicker({{ Js::from($picker) }})" @pageshow.window="resetSubmission()">
+    <form x-ref="form" method="POST" action="{{ route('clinician.preview') }}" class="space-y-8" @submit="startSubmission($event)" :aria-busy="submitting.toString()">
         @csrf
         <input type="hidden" name="submission" value="{{ \Illuminate\Support\Str::uuid() }}">
 
@@ -122,7 +123,7 @@
                                 :aria-label="{{ Js::from(__('clinician.remove')) }} + ' ' + entry.name"
                                 class="min-h-11 rounded-lg px-3 text-sm font-semibold underline hover:bg-brand-soft">{{ __('clinician.remove') }}</button>
                         </div>
-                        <p x-show="entry.errors?.entry" x-text="entry.errors?.entry" class="text-sm text-red-800"></p>
+                        <p x-show="entry.errors?.entry" :data-entry-error="entry.errors?.entry ? '' : null" x-text="entry.errors?.entry" class="text-sm text-red-800"></p>
                         <details x-init="$el.open = !!(entry.note || entry.errors?.note)">
                             <summary class="min-h-11 cursor-pointer py-3 text-sm font-semibold">{{ __('clinician.note') }}</summary>
                             <label :for="'procedure-note-' + entry.id" class="sr-only">{{ __('clinician.note') }} <span x-text="entry.name"></span></label>
@@ -181,19 +182,22 @@
             @endforeach
         </noscript>
 
-        <section x-cloak x-show="entries.length || showAll || {{ Js::from($errors->has('dental') || $errors->has('dental.*')) }}"
-            aria-labelledby="dental-heading" class="space-y-4 rounded-xl border border-slate-300 p-4 sm:p-5">
-            <h2 id="dental-heading" class="text-xl font-semibold">{{ __('clinician.dental.heading') }}</h2>
-            <x-clinician-field-error field="dental" />
-            <label class="inline-flex min-h-11 cursor-pointer items-center gap-3">
-                <input type="checkbox" x-model="showAll" class="h-5 w-5 rounded text-brand-primary">
-                <span>{{ __('clinician.dental.show_all') }}</span>
-            </label>
-            @foreach ($dentalFields as $field => $settings)
-                <x-clinician-dental-field :field="$field" :value="$dental[$field]" :type="$settings['type'] ?? 'text'"
-                    :options="$settings['options'] ?? []" :hint="$settings['hint'] ?? null" :maxlength="$settings['maxlength'] ?? null" />
-            @endforeach
-        </section>
+        <details x-ref="dentalDetails" x-cloak x-show="entries.length || showAll || {{ Js::from($errors->has('dental') || $errors->has('dental.*')) }}"
+            @if ($errors->has('dental') || $errors->has('dental.*')) open @endif
+            class="rounded-xl border border-slate-300 px-4 sm:px-5">
+            <summary class="min-h-11 cursor-pointer py-3 font-semibold">{{ __('clinician.dental.heading') }}</summary>
+            <div class="space-y-4 pb-4">
+                <x-clinician-field-error field="dental" />
+                <label class="inline-flex min-h-11 cursor-pointer items-center gap-3">
+                    <input type="checkbox" x-model="showAll" class="h-5 w-5 rounded text-brand-primary">
+                    <span>{{ __('clinician.dental.show_all') }}</span>
+                </label>
+                @foreach ($dentalFields as $field => $settings)
+                    <x-clinician-dental-field :field="$field" :value="$dental[$field]" :type="$settings['type'] ?? 'text'"
+                        :options="$settings['options'] ?? []" :hint="$settings['hint'] ?? null" :maxlength="$settings['maxlength'] ?? null" />
+                @endforeach
+            </div>
+        </details>
 
         @foreach (['circumstances' => 3, 'notes' => 4] as $field => $rows)
             <div>
@@ -243,6 +247,43 @@
             <span x-cloak x-show="submitting">{{ __('clinician.loading') }}</span>
         </button>
     </form>
-    <p role="status" class="sr-only" x-text="submitting ? {{ Js::from(__('clinician.loading')) }} : ''"></p>
+    <dialog x-ref="overlay" aria-labelledby="clinician-loading-title" @cancel.prevent @keydown.tab.prevent="$refs.loadingTitle.focus()"
+        class="clinician-loading fixed inset-0 m-0 h-full max-h-none w-full max-w-none grid-cols-1 place-items-center overflow-y-auto bg-brand-soft px-6 py-8 text-center text-brand-ink open:grid">
+        <div class="mx-auto w-full max-w-md">
+            <svg viewBox="0 0 160 160" fill="none" aria-hidden="true" focusable="false" class="mx-auto mb-7 size-32 sm:size-40">
+                <defs>
+                    <linearGradient id="clinician-enamel" x1="52" y1="44" x2="105" y2="116" gradientUnits="userSpaceOnUse">
+                        <stop stop-color="#fff"/>
+                        <stop offset="1" stop-color="#e1f3f5"/>
+                    </linearGradient>
+                    <linearGradient id="clinician-shine" x1="45" x2="76" y1="0" y2="0" gradientUnits="userSpaceOnUse">
+                        <stop stop-color="#fff" stop-opacity="0"/>
+                        <stop offset=".5" stop-color="#fff"/>
+                        <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+                    </linearGradient>
+                    <clipPath id="clinician-tooth">
+                        <path d="M80 49c-12 0-17-9-28-3-15 8-11 27-4 40 6 11 5 31 16 31 9 0 8-27 16-27s7 27 16 27c11 0 10-20 16-31 7-13 11-32-4-40-11-6-16 3-28 3Z"/>
+                    </clipPath>
+                </defs>
+                <circle cx="80" cy="80" r="67" class="stroke-brand-primary/15" stroke-width="2"/>
+                <circle cx="80" cy="80" r="67" class="clinician-loading-ring stroke-brand-primary" stroke-width="3"
+                    pathLength="100" stroke-dasharray="31 69" stroke-linecap="round" transform="rotate(-130 80 80)"/>
+                <circle cx="80" cy="80" r="55" class="fill-brand-secondary/10"/>
+                <g clip-path="url(#clinician-tooth)">
+                    <path d="M39 39h82v82H39z" fill="url(#clinician-enamel)"/>
+                    <path d="M43 32h35l-25 90H18z" fill="url(#clinician-shine)" class="clinician-loading-shine"/>
+                </g>
+                <path d="M80 49c-12 0-17-9-28-3-15 8-11 27-4 40 6 11 5 31 16 31 9 0 8-27 16-27s7 27 16 27c11 0 10-20 16-31 7-13 11-32-4-40-11-6-16 3-28 3ZM68 56c7 5 17 6 24 1"
+                    class="stroke-brand-primary" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+                <path d="M120 32c0 5 3 8 8 8-5 0-8 3-8 8 0-5-3-8-8-8 5 0 8-3 8-8Z"
+                    class="clinician-loading-sparkle fill-brand-secondary" />
+            </svg>
+            <h2 id="clinician-loading-title" x-ref="loadingTitle" tabindex="-1" class="text-balance text-2xl font-semibold tracking-tight focus-visible:!outline-none sm:text-3xl">{{ __('clinician.loading') }}</h2>
+            <p class="mt-3 text-sm font-medium tabular-nums text-slate-600" x-text="elapsedLabel"></p>
+            <p role="status" aria-live="polite" aria-atomic="true" class="mt-2 font-semibold" x-text="progressStep"></p>
+            <p class="clinician-loading-quote mx-auto mt-8 min-h-16 max-w-xs border-t border-brand-primary/20 pt-5 text-sm italic leading-relaxed text-slate-600"
+                x-text="progressQuote"></p>
+        </div>
+    </dialog>
 </div>
 @endsection

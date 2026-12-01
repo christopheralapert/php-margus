@@ -1,4 +1,4 @@
-export default ({ entries, catalogue, shortcuts, dental, dentalErrors, searchUrl, labels }) => ({
+export default ({ entries, catalogue, shortcuts, dental, dentalErrors, searchUrl, labels, progress }) => ({
     entries: entries.map((entry, id) => ({
         ...entry,
         id,
@@ -18,9 +18,17 @@ export default ({ entries, catalogue, shortcuts, dental, dentalErrors, searchUrl
     selectionMessage: '',
     showAll: false,
     submitting: false,
+    elapsed: 0,
+    progressTimer: null,
 
     init() {
         this.showAll = Object.entries(dental).some(([field, value]) => value && !this.relevant(field));
+        this.$nextTick(() => {
+            const notice = this.$refs.form.querySelector('[aria-invalid="true"], [data-entry-error]')
+                ?? document.getElementById('clinician-errors')
+                ?? document.querySelector('#main > [role="status"]');
+            notice?.scrollIntoView({ block: 'nearest' });
+        });
     },
     get atLimit() {
         return this.entries.length >= 6;
@@ -30,6 +38,16 @@ export default ({ entries, catalogue, shortcuts, dental, dentalErrors, searchUrl
     },
     get typedName() {
         return this.query.trim();
+    },
+    get elapsedLabel() {
+        return progress.elapsed.replace(':seconds', this.elapsed);
+    },
+    get progressStep() {
+        const index = this.elapsed >= 12 ? 3 : this.elapsed >= 7 ? 2 : this.elapsed >= 3 ? 1 : 0;
+        return progress.steps[index];
+    },
+    get progressQuote() {
+        return progress.quotes[Math.floor(this.elapsed / 5) % progress.quotes.length];
     },
     get suggestionsVisible() {
         return this.searchOpen && this.options.length > 0;
@@ -49,8 +67,8 @@ export default ({ entries, catalogue, shortcuts, dental, dentalErrors, searchUrl
         const index = this.selectedIndex(shortcut);
         if (index >= 0) {
             this.remove(index);
-        } else {
-            this.add(shortcut, shortcut.fields);
+        } else if (this.add(shortcut, shortcut.fields) && shortcut.fields.length) {
+            this.$refs.dentalDetails.open = true;
         }
     },
     add(candidate, fields = ['teeth', 'anaesthesia']) {
@@ -137,10 +155,26 @@ export default ({ entries, catalogue, shortcuts, dental, dentalErrors, searchUrl
         this.active = -1;
     },
     startSubmission(event) {
-        if (!this.canSubmit) {
+        const form = event.currentTarget;
+        form.elements.consent.required = Boolean(form.elements.first_name.value.trim() || form.elements.date.value.trim());
+        if (!this.canSubmit || !form.reportValidity()) {
             event.preventDefault();
+            form.elements.consent.required = false;
             return;
         }
         this.submitting = true;
+        this.$refs.overlay.showModal();
+        this.$refs.loadingTitle.focus();
+        const startedAt = performance.now();
+        this.progressTimer = window.setInterval(() => {
+            this.elapsed = Math.floor((performance.now() - startedAt) / 1000);
+        }, 200);
+    },
+    resetSubmission() {
+        window.clearInterval(this.progressTimer);
+        this.submitting = false;
+        this.elapsed = 0;
+        this.$refs.form.elements.consent.required = false;
+        if (this.$refs.overlay.open) this.$refs.overlay.close();
     },
 });

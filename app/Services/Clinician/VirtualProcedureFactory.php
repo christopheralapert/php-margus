@@ -91,8 +91,7 @@ final class VirtualProcedureFactory
             }
         }
 
-        $flags = array_map(fn (array $flag) => $this->scrub($flag[$input->locale], $input), $reviewFlags);
-        $flags = array_values(array_filter($flags, fn (string $flag) => filled($flag)));
+        $flags = array_map(fn (string $flag) => trim($this->scrub($flag, $input)), $reviewFlags);
         foreach ($input->entries as $entry) {
             if ($entry->isCustom()) {
                 $flags[] = __('clinician.custom_review_flag', ['name' => $this->scrub($entry->customName, $input)], $input->locale);
@@ -103,7 +102,7 @@ final class VirtualProcedureFactory
             $input->locale, $input->firstName, $input->date ? CarbonImmutable::createFromFormat('!Y-m-d', $input->date) : null,
             $sections, $general, $sharedKeys, true, personalized: true,
             clinicianInstructions: $this->instructions($input, $sections),
-            reviewFlags: $flags,
+            reviewFlags: array_values(array_unique(array_filter($flags, fn (string $flag) => filled($flag)))),
         );
     }
 
